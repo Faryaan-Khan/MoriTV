@@ -39,3 +39,19 @@ jobs:
         with:
           name: playwright-traces
           path: test-results
+
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t moritv .
+      - name: Start it and wait until it is healthy
+        run: |
+          docker run -d --name moritv -e SECRET="$(openssl rand -hex 32)" moritv
+          for _ in $(seq 20); do
+            docker exec moritv node -e "fetch('http://localhost:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" && exit 0
+            sleep 1
+          done
+          docker logs moritv
+          exit 1
