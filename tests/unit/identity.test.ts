@@ -50,6 +50,16 @@ describe('iceServers', () => {
     expect(turn?.username).toBe('15400:dev');
     expect(turn?.credential).toBe(createHmac('sha1', 's').update('15400:dev').digest('base64'));
   });
+
+  it('passes on a fixed TURN login, and refuses half of one', () => {
+    const env = { TURN_URLS: 'turn:t.example', STUN_URLS: '', TURN_USERNAME: 'u' };
+    const config = loadConfig({ ...env, TURN_PASSWORD: 'p' });
+    expect(iceServers(config, 'dev', 0)).toEqual([
+      { urls: ['turn:t.example'], username: 'u', credential: 'p' },
+    ]);
+    expect(() => loadConfig(env)).toThrow('go together');
+    expect(() => loadConfig({ ...env, TURN_PASSWORD: 'p', TURN_SECRET: 's' })).toThrow('not both');
+  });
 });
 
 describe('loadConfig', () => {

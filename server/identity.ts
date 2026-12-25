@@ -61,10 +61,16 @@ export function clientIp(req: IncomingMessage, config: Config): string {
 /** IP addresses are only ever stored in this form. */
 export const hashIp = (secret: string, ip: string) => hmac(secret, `ip:${ip}`).slice(0, 22);
 
-/** STUN, plus short-lived TURN credentials in the format coturn's use-auth-secret expects. */
+/**
+ * STUN, plus TURN: short-lived credentials in the format coturn's use-auth-secret expects, or
+ * the fixed login if that is all the TURN service offers.
+ */
 export function iceServers(config: Config, device: string, now: number): IceServer[] {
   const servers: IceServer[] = config.stunUrls.length ? [{ urls: config.stunUrls }] : [];
-  if (config.turnUrls.length) {
+  if (config.turnUrls.length && config.turnLogin) {
+    const { username, password } = config.turnLogin;
+    servers.push({ urls: config.turnUrls, username, credential: password });
+  } else if (config.turnUrls.length) {
     const username = `${Math.floor(now / 1000) + 4 * 3600}:${device}`;
     const credential = createHmac('sha1', config.turnSecret).update(username).digest('base64');
     servers.push({ urls: config.turnUrls, username, credential });
