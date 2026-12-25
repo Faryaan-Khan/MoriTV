@@ -18,9 +18,10 @@ export interface Connection {
 }
 
 const NOBODY: Profile = { langs: [], interests: [] };
-const CHAT_LINES_KEPT = 30;
+/** Enough that nobody can push a threat out of the evidence by typing filler. */
+const CHAT_LINES_KEPT = 200;
 /** People report just after leaving, so a finished match can still be reported for a while. */
-const REPORT_WINDOW_MS = 5 * 60_000;
+const REPORT_WINDOW_MS = 10 * 60_000;
 
 export class Client {
   device = '';
@@ -177,7 +178,10 @@ export class Hub {
         const match = this.#matches.get(msg.match);
         const me = match?.sides.find((s) => s.device === client.device);
         const them = match?.sides.find((s) => s.device !== client.device);
-        if (!match || !me || !them) return;
+        if (!match || !me || !them) {
+          if (msg.t === 'report') client.conn.send({ t: 'report-failed', match: msg.match });
+          return;
+        }
         this.#matchmaker.block(me.device, them.device);
         if (client.match === match) this.#leave(client, now);
         if (msg.t === 'block') return;

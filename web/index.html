@@ -117,6 +117,19 @@
     <dialog id="report-dialog">
       <form method="dialog">
         <h2 data-t="reportTitle"></h2>
+        <fieldset id="who" class="reasons">
+          <legend data-t="reportWho"></legend>
+          <label
+            ><input type="radio" name="who" value="current" required /><span
+              data-t="reportCurrent"
+            ></span
+          ></label>
+          <label
+            ><input type="radio" name="who" value="previous" required /><span
+              data-t="reportPrevious"
+            ></span
+          ></label>
+        </fieldset>
         <div id="reasons" class="reasons"></div>
         <label class="field">
           <span data-t="details"></span>
@@ -125,7 +138,7 @@
         <small data-t="reportHint"></small>
         <div class="actions">
           <button value="cancel" formnovalidate data-t="cancel"></button>
-          <button value="block" formnovalidate data-t="blockOnly"></button>
+          <button id="block" value="block" formnovalidate data-t="blockOnly"></button>
           <button class="danger" value="report" data-t="sendReport"></button>
         </div>
       </form>
