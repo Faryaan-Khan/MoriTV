@@ -39,6 +39,7 @@ test('two strangers see each other, chat, and move on', async ({ browser }) => {
   await receivingVideo(c);
   await a.getByRole('button', { name: 'Stop' }).click();
   await expect(a.locator('#lobby')).toBeVisible();
+  await expect(a.getByRole('button', { name: 'Report the last person' })).toBeVisible();
   for (const p of [a, b, c]) await p.context().close();
 });
 
@@ -105,9 +106,15 @@ test('a report reaches the person it is about, even after a lost connection', as
   await a.getByRole('button', { name: 'Report and block' }).click();
   await expect(a.locator('#log')).toContainText('You will not meet this person again');
 
+  // Someone who pressed Stop at once can still report from the first page.
+  await c.getByRole('button', { name: 'Stop' }).click();
+  await c.getByRole('button', { name: 'Report the last person' }).click();
+  await c.getByLabel('Spam or advertising').check();
+  await c.getByRole('button', { name: 'Report and block' }).click();
+  await expect(c.locator('#lobby-note')).toContainText('You will not meet this person again');
+
   await b.getByRole('button', { name: 'Start video chat' }).click();
   await expect(b.getByRole('alert')).toContainText('cannot use MoriTV until');
   await expect(b.locator('#lobby')).toBeVisible();
-  await expect(c.locator('#room')).toBeVisible();
   for (const p of [a, b, c, d]) await p.context().close();
 });

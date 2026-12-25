@@ -162,6 +162,17 @@ describe('reporting', () => {
     expect(moderation.reports()).toHaveLength(1);
   });
 
+  it('keeps the start of a chat however much filler follows', () => {
+    const { a, b, match } = pair();
+    b.send({ t: 'chat', match, text: 'the threat' });
+    for (let i = 1; i <= 400; i++) b.send({ t: 'chat', match, text: `filler ${i}` }, i * 1_000);
+    a.send({ t: 'report', match, reason: 'blackmail' }, 401_000);
+    const { chat } = moderation.reports()[0]!;
+    expect(chat).toHaveLength(200);
+    expect(chat[0]!.text).toBe('the threat');
+    expect(chat.at(-1)!.text).toBe('filler 400');
+  });
+
   it('cannot be aimed at a match you were not in', () => {
     const { match } = pair();
     join2().send({ t: 'report', match, reason: 'spam' });
@@ -198,7 +209,7 @@ describe('reporting', () => {
     const accused = { device: 'x', ipHash: 'x' };
     for (let i = 0; i < 5; i++) {
       const reporter = { device: `r${i}`, ipHash: 'same', knownForMs: 0 };
-      expect(moderation.report({ reason: 'spam', reporter, accused, chat: [] }, i)).toBe(false);
+      expect(moderation.report({ reason: 'spam', reporter, accused, chat: [] }, i)).toBe('stored');
     }
   });
 });
@@ -215,16 +226,16 @@ describe('people who share one mobile network', () => {
 
   it('count as two at most, so a ban always needs a second address', () => {
     for (const d of ['a', 'b', 'c', 'd']) {
-      expect(moderation.report(from(d, 'carrier', HOUR), 0)).toBe(false);
+      expect(moderation.report(from(d, 'carrier', HOUR), 0)).toBe('stored');
     }
     expect(moderation.reports()[0]!.reportsAgainst).toBe(4);
-    expect(moderation.report(from('e', 'elsewhere', 0), 0)).toBe(true);
+    expect(moderation.report(from('e', 'elsewhere', 0), 0)).toBe('banned');
   });
 
   it('count as one while their browsers are new', () => {
     for (const d of ['a', 'b', 'c', 'd']) moderation.report(from(d, 'carrier', HOUR - 1), 0);
-    expect(moderation.report(from('e', 'elsewhere', 0), 0)).toBe(false);
-    expect(moderation.report(from('f', 'third', 0), 0)).toBe(true);
+    expect(moderation.report(from('e', 'elsewhere', 0), 0)).toBe('stored');
+    expect(moderation.report(from('f', 'third', 0), 0)).toBe('banned');
   });
 
   it('are let past an address ban only after a day', () => {
@@ -243,6 +254,31 @@ describe('people who share one mobile network', () => {
     expect(arrive(now - 24 * HOUR)).toBe(true);
     expect(arrive(now - 23 * HOUR)).toBe(false);
   });
+
+  it('can return to report someone from an address banned meanwhile', () => {
+    const now = 48 * HOUR;
+    const { a, b, match } = pair(now);
+    const back = (p: Person) => new Person('5.5.5.5').hello(p.last('welcome')!.token, now);
+    const accuse = (device: string) =>
+      moderation.report(
+        { ...from('r', 'r', 0), accused: { device, ipHash: hashIp('test', '5.5.5.5') } },
+        now,
+      );
+    accuse('x');
+    moderation.banFromReport(moderation.reports()[0]!.id, 1, now);
+
+    const again = back(a).send({ t: 'report', match, reason: 'spam' }, now);
+    expect(again.last('banned')).toBeUndefined();
+    expect(again.last('reported')?.match).toBe(match);
+
+    accuse(b.client!.device!);
+    moderation.banFromReport(
+      moderation.reports().find((r) => r.accused.device === b.client!.device)!.id,
+      1,
+      now,
+    );
+    expect(back(b).last('banned')).toBeDefined();
+  });
 });
 
 describe('Moderation storage', () => {
@@ -253,6 +289,21 @@ describe('Moderation storage', () => {
     accused,
     chat: [],
   } as const;
+
+  it('stops one address from flooding it, and shortens long chats without losing lines', () => {
+    const chat = Array.from({ length: 200 }, () => ({
+      from: 'accused' as const,
+      text: 'x'.repeat(500),
+    }));
+    for (let i = 0; i < 60; i++) {
+      expect(moderation.report({ ...input, chat }, 0)).not.toBe('full');
+    }
+    expect(moderation.report({ ...input, chat }, 1)).toBe('full');
+    expect(moderation.report({ ...input, chat }, 3_600_000)).toBe('stored');
+    const stored = moderation.reports()[0]!.chat;
+    expect(stored).toHaveLength(200);
+    expect(stored.reduce((n, l) => n + l.text.length, 0)).toBeLessThan(21_000);
+  });
 
   it('still bans when the disk refuses the file', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);

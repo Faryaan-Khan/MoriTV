@@ -18,8 +18,12 @@ export interface Connection {
 }
 
 const NOBODY: Profile = { langs: [], interests: [] };
-/** Enough that nobody can push a threat out of the evidence by typing filler. */
-const CHAT_LINES_KEPT = 200;
+/**
+ * The start and the end of a chat are kept for reports. Filler typed after a threat has to
+ * get through the end before it hides anything, and never reaches the start.
+ */
+const FIRST_LINES_KEPT = 50;
+const LAST_LINES_KEPT = 150;
 /** People report just after leaving, so a finished match can still be reported for a while. */
 const REPORT_WINDOW_MS = 10 * 60_000;
 
@@ -135,7 +139,11 @@ export class Hub {
     client.profile = msg.profile;
     // Mobile networks put many people behind one address, so an address ban only stops new
     // browsers, and only when they arrive. Otherwise it would lock out a whole network.
-    if (this.#rejectIfBanned(client, now, now - device.issuedAt < TRUSTED_AFTER_MS)) return;
+    // Someone who had a chat minutes ago is not arriving: they may be back to report it.
+    const arriving =
+      now - device.issuedAt < TRUSTED_AFTER_MS &&
+      ![...this.#matches.values()].some((m) => m.sides.some((s) => s.device === device.id));
+    if (this.#rejectIfBanned(client, now, arriving)) return;
     client.conn.send({
       t: 'welcome',
       token,
@@ -169,7 +177,9 @@ export class Hub {
         if (!client.chats.take(now)) return client.conn.send({ t: 'error', code: 'too-fast' });
         const match = client.match!;
         match.chat.push({ from: match.sides.find((s) => s !== partner)!, text: msg.text });
-        if (match.chat.length > CHAT_LINES_KEPT) match.chat.shift();
+        if (match.chat.length > FIRST_LINES_KEPT + LAST_LINES_KEPT) {
+          match.chat.splice(FIRST_LINES_KEPT, 1);
+        }
         return partner.client.conn.send(msg);
       }
 
@@ -186,10 +196,9 @@ export class Hub {
         if (client.match === match) this.#leave(client, now);
         if (msg.t === 'block') return;
 
-        client.conn.send({ t: 'reported', match: match.id });
-        if (me.reported) return;
-        me.reported = true;
-        const banned = this.#moderation.report(
+        const taken = () => client.conn.send({ t: 'reported', match: match.id });
+        if (me.reported) return taken();
+        const outcome = this.#moderation.report(
           {
             reason: msg.reason,
             ...(msg.details ? { details: msg.details } : {}),
@@ -202,7 +211,12 @@ export class Hub {
           },
           now,
         );
-        if (banned) this.kick(them.device, now);
+        if (outcome === 'full') {
+          return client.conn.send({ t: 'report-failed', match: match.id });
+        }
+        me.reported = true;
+        taken();
+        if (outcome === 'banned') this.kick(them.device, now);
       }
     }
   }

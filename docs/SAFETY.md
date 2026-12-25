@@ -10,7 +10,7 @@ Omegle closed in 2023 after years of abuse, including of children. Anyone runnin
 | Explicit video   | Every stranger starts blurred and muted. The viewer's own browser checks the video, shows it if it seems fine, and blurs it again if it turns explicit or can no longer be checked. |
 | Harassment       | Report and block are always on screen, and work for about nine minutes after someone leaves.                                                                                        |
 | Repeat offenders | Three people reporting someone within a day ban their browser for 24 hours, and stop new browsers from their address for one hour.                                                  |
-| Bots and floods  | Limits on messages, skips and connections per address.                                                                                                                              |
+| Bots and floods  | Limits on connections and reports per address, and on messages and skips per connection.                                                                                            |
 | Being found      | The server gives out no names or accounts. A district is shown only if you choose one.                                                                                              |
 
 ## What it cannot do
@@ -20,7 +20,7 @@ Omegle closed in 2023 after years of abuse, including of children. Anyone runnin
 - **A banned person can return** from a new address with a cleared browser, or with an old browser token they saved.
 - **Many victims on one mobile network** count as two people at most, because one person can also open many browsers. Such a case shows as a high `reportsAgainst` number and needs a person to decide.
 - **Other people can record you** with another program or phone.
-- **Video goes directly between two browsers,** so a technical person can learn the other's IP address. Set `RELAY_ONLY=true` with a TURN server to stop this.
+- **Without a TURN server, video goes directly between two browsers,** so a technical person can learn the other's IP address. The [Docker Compose setup](DEPLOY.md) relays every call to stop this. Elsewhere, set `RELAY_ONLY=true` with a TURN server.
 
 ## What is kept
 
@@ -28,7 +28,7 @@ Omegle closed in 2023 after years of abuse, including of children. Anyone runnin
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | Video and sound | Never reaches the MoriTV server. A TURN server relays it encrypted.                                                        | Not kept                                    |
 | Date of birth   | Never sent. A failed check keeps the date the person turns 18, in their browser.                                           | Until then                                  |
-| Messages        | Server memory, the last 200 of a chat                                                                                      | Ten minutes after the chat, unless reported |
+| Messages        | Server memory, the first 50 and last 150 of a chat                                                                         | Ten minutes after the chat, unless reported |
 | Reports         | `moderation.json`: reason, note, those messages, and for each person a random device id and a keyed hash of the IP address | 90 days                                     |
 
 Your web server or hosting company may keep its own logs.

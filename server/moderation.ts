@@ -38,6 +38,20 @@ const AUTO_BAN_MS = DAY;
  */
 const IP_BAN_MS = HOUR;
 
+/** Far more than one mobile network needs, and a limit on what a script can write to disk. */
+const REPORTS_PER_ADDRESS_PER_HOUR = 60;
+const CHAT_CHARS_STORED = 20_000;
+
+/** Shortens the longest messages, never dropping a line, until the chat fits. */
+function trimChat(chat: ChatLine[]): ChatLine[] {
+  let limit = 500;
+  const size = () => chat.reduce((n, l) => n + Math.min(l.text.length, limit), 0);
+  while (size() > CHAT_CHARS_STORED) limit = Math.floor(limit * 0.8);
+  return chat.map((l) =>
+    l.text.length > limit ? { ...l, text: `${l.text.slice(0, limit)}…` } : l,
+  );
+}
+
 /** From this age a browser counts as a reporter of its own, not only as its address. */
 const OWN_REPORTER_AFTER_MS = HOUR;
 /** How many of those one address can add, so no single address reaches a ban by itself. */
@@ -80,15 +94,21 @@ export class Moderation {
     return until > now ? until : null;
   }
 
-  /** Stores a report. Returns true when it is the one that gets the accused banned. */
-  report(input: Omit<Report, 'id' | 'at'>, now: number): boolean {
-    this.#reports.push({ id: randomUUID(), at: now, ...input });
+  /**
+   * Stores a report and says whether it got the accused banned, or 'full' if this address
+   * has sent so many that they can only be noise.
+   */
+  report(input: Omit<Report, 'id' | 'at'>, now: number): 'stored' | 'banned' | 'full' {
+    const { ipHash } = input.reporter;
+    const recent = this.#reports.filter((r) => r.reporter.ipHash === ipHash && now - r.at < HOUR);
+    if (recent.length >= REPORTS_PER_ADDRESS_PER_HOUR) return 'full';
+    this.#reports.push({ id: randomUUID(), at: now, ...input, chat: trimChat(input.chat) });
     const alreadyBanned = this.bannedUntil({ ...input.accused, ipHash: null }, now) !== null;
     const ban =
       this.#countReporters(input.accused.device, now) >= this.#reportsToBan && !alreadyBanned;
     if (ban) this.#ban(input.accused, now, AUTO_BAN_MS);
     this.#save();
-    return ban;
+    return ban ? 'banned' : 'stored';
   }
 
   /**
