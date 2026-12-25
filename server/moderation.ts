@@ -124,7 +124,13 @@ export class Moderation {
   #save(): void {
     // Write then rename, so a crash never leaves half a file behind.
     const data = JSON.stringify({ reports: this.#reports, bans: Object.fromEntries(this.#bans) });
-    writeFileSync(`${this.#file}.tmp`, data, { mode: 0o600 });
-    renameSync(`${this.#file}.tmp`, this.#file);
+    try {
+      writeFileSync(`${this.#file}.tmp`, data, { mode: 0o600 });
+      renameSync(`${this.#file}.tmp`, this.#file);
+    } catch (err) {
+      // A full disk must not end every call. The ban still works from memory, and the next
+      // save writes everything again.
+      console.error('Could not save reports and bans', err);
+    }
   }
 }

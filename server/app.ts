@@ -125,10 +125,14 @@ export function createApp(config: Config, webRoot: string): App {
   }
 
   server.on('upgrade', (req, socket, head) => {
+    // Until ws takes over, nobody else listens for errors, and an unheard one ends the process.
+    const onError = () => socket.destroy();
+    socket.on('error', onError);
     if (req.url !== '/ws' || !originAllowed(req)) {
       return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      socket.off('error', onError);
       const client = hub.connect(
         {
           send: (m) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m)),
