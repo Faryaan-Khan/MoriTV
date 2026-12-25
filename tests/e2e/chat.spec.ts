@@ -52,8 +52,10 @@ test('strangers stay blurred until tapped when the video check cannot load', asy
   await receivingVideo(a);
   await a.waitForTimeout(2_000);
   await expect(a.locator('#remote')).toHaveClass(/covered/);
+  await expect(a.locator('#remote')).toHaveJSProperty('muted', true);
   await a.getByRole('button', { name: 'Tap to show video' }).click();
   await expect(a.locator('#remote')).not.toHaveClass(/covered/);
+  await expect(a.locator('#remote')).toHaveJSProperty('muted', false);
   for (const p of [a, b]) await p.context().close();
 });
 

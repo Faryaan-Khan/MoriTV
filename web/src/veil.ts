@@ -32,13 +32,17 @@ export function createVeil(
   const grab = frameGrabber(video);
   let stop = () => {};
 
+  const hide = (hidden: boolean) => {
+    video.classList.toggle('covered', hidden);
+    video.muted = hidden; // What you cannot see, you do not hear either.
+  };
   const cover = (label: 'reveal' | 'explicit') => {
-    video.classList.add('covered');
+    hide(true);
     setLabel(label);
     button.hidden = false;
   };
   const uncover = () => {
-    video.classList.remove('covered');
+    hide(false);
     button.hidden = true;
   };
   button.addEventListener('click', uncover);
@@ -72,7 +76,7 @@ export function createVeil(
     watch: () => void run(),
     reset() {
       stop();
-      video.classList.add('covered');
+      hide(true);
       button.hidden = true;
     },
   };
