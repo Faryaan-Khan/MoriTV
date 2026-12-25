@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/brand/logo-mark.svg" alt="" width="120" />
+  <img src="docs/brand/logo.svg" alt="" width="260" />
 </p>
 <h1 align="center">MoriTV</h1>
 <p align="center">
