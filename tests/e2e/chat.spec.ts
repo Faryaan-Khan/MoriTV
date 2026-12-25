@@ -1,7 +1,7 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-async function visitor(browser: Browser, birthday = '1995-03-12'): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
+async function visitor(from: Browser | BrowserContext, birthday = '1995-03-12'): Promise<Page> {
+  const page = await from.newPage();
   await page.goto('/');
   await page.locator('#ui-lang').selectOption('en');
   await page.locator('#birthday').fill(birthday);
@@ -27,9 +27,8 @@ test('two strangers see each other, chat, and move on', async ({ browser }) => {
   await receivingVideo(a);
   await receivingVideo(b);
 
-  await expect(a.locator('#remote')).toHaveClass(/covered/);
-  await a.getByRole('button', { name: 'Tap to show video' }).click();
-  await expect(a.locator('#remote')).not.toHaveClass(/covered/);
+  // The real model looks at the real video and clears it.
+  await expect(a.locator('#remote')).not.toHaveClass(/covered/, { timeout: 20_000 });
 
   await a.getByPlaceholder('Write a message').fill('Bonzour <b>twa</b>');
   await a.getByRole('button', { name: 'Send' }).click();
@@ -41,6 +40,21 @@ test('two strangers see each other, chat, and move on', async ({ browser }) => {
   await a.getByRole('button', { name: 'Stop' }).click();
   await expect(a.locator('#lobby')).toBeVisible();
   for (const p of [a, b, c]) await p.context().close();
+});
+
+test('strangers stay blurred until tapped when the video check cannot load', async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  await context.route(/guard\.worker/, (route) => route.abort());
+  const a = await visitor(context);
+  const b = await visitor(browser);
+  await receivingVideo(a);
+  await a.waitForTimeout(2_000);
+  await expect(a.locator('#remote')).toHaveClass(/covered/);
+  await a.getByRole('button', { name: 'Tap to show video' }).click();
+  await expect(a.locator('#remote')).not.toHaveClass(/covered/);
+  for (const p of [a, b]) await p.context().close();
 });
 
 test('people under 18 are turned away and cannot retry with another date', async ({ browser }) => {
