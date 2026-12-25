@@ -8,7 +8,7 @@ import {
 import type { Config } from './config.ts';
 import { hashIp, iceServers, issueToken, readToken } from './identity.ts';
 import { Matchmaker, sharedInterests } from './matchmaker.ts';
-import type { Moderation } from './moderation.ts';
+import { TRUSTED_AFTER_MS, type Moderation } from './moderation.ts';
 import { RateLimit } from './rate-limit.ts';
 
 /** The part of a WebSocket the hub needs, so tests can use a plain object. */
@@ -24,8 +24,7 @@ const REPORT_WINDOW_MS = 5 * 60_000;
 
 export class Client {
   device = '';
-  /** False for a browser that arrived without a valid token. */
-  known = false;
+  issuedAt = 0;
   profile = NOBODY;
   match: Match | null = null;
   conn: Connection;
@@ -47,6 +46,7 @@ interface Side {
   client: Client;
   device: string;
   ipHash: string;
+  knownForMs: number;
   reported: boolean;
 }
 
@@ -128,15 +128,17 @@ export class Hub {
     const known = readToken(this.#config.secret, msg.token);
     const { device, token } = known
       ? { device: known, token: msg.token! }
-      : issueToken(this.#config.secret);
-    client.device = device;
-    client.known = known !== null;
+      : issueToken(this.#config.secret, now);
+    client.device = device.id;
+    client.issuedAt = device.issuedAt;
     client.profile = msg.profile;
-    if (this.#rejectIfBanned(client, now)) return;
+    // Mobile networks put many people behind one address, so an address ban only stops new
+    // browsers, and only when they arrive. Otherwise it would lock out a whole network.
+    if (this.#rejectIfBanned(client, now, now - device.issuedAt < TRUSTED_AFTER_MS)) return;
     client.conn.send({
       t: 'welcome',
       token,
-      iceServers: iceServers(this.#config, device, now),
+      iceServers: iceServers(this.#config, device.id, now),
       relayOnly: this.#config.relayOnly,
       online: this.online,
     });
@@ -187,7 +189,7 @@ export class Hub {
           {
             reason: msg.reason,
             ...(msg.details ? { details: msg.details } : {}),
-            reporter: { device: me.device, ipHash: me.ipHash },
+            reporter: { device: me.device, ipHash: me.ipHash, knownForMs: me.knownForMs },
             accused: { device: them.device, ipHash: them.ipHash },
             chat: match.chat.map((l) => ({
               from: l.from === me ? 'reporter' : 'accused',
@@ -224,6 +226,7 @@ export class Hub {
         client,
         device: client.device,
         ipHash: hashIp(this.#config.secret, client.ip),
+        knownForMs: now - client.issuedAt,
         reported: false,
       });
       const match: Match = {
@@ -248,14 +251,9 @@ export class Hub {
     }
   }
 
-  #rejectIfBanned(client: Client, now: number): boolean {
-    const ipHash = hashIp(this.#config.secret, client.ip);
-    const until = this.#moderation.bannedUntil(
-      // Mobile networks put many people behind one address, so an address ban only stops
-      // new browsers. Otherwise one bad person would lock out everyone on their network.
-      { device: client.device, ipHash: client.known ? null : ipHash },
-      now,
-    );
+  #rejectIfBanned(client: Client, now: number, checkAddress = false): boolean {
+    const ipHash = checkAddress ? hashIp(this.#config.secret, client.ip) : null;
+    const until = this.#moderation.bannedUntil({ device: client.device, ipHash }, now);
     if (until === null) return false;
     this.#leave(client, now);
     client.conn.send({ t: 'banned', until });

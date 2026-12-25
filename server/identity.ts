@@ -12,16 +12,23 @@ export function safeEqual(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** A random id for this browser, signed so people cannot make up somebody else's. */
-export function issueToken(secret: string): { device: string; token: string } {
-  const device = randomUUID();
-  return { device, token: `${device}.${hmac(secret, `device:${device}`)}` };
+export interface Device {
+  id: string;
+  issuedAt: number;
 }
 
-export function readToken(secret: string, token: string | undefined): string | null {
-  const [device, signature] = token?.split('.') ?? [];
-  if (!device || !signature) return null;
-  return safeEqual(signature, hmac(secret, `device:${device}`)) ? device : null;
+/** A random id for this browser, signed so people cannot make up somebody else's. */
+export function issueToken(secret: string, now: number): { device: Device; token: string } {
+  const device = { id: randomUUID(), issuedAt: now };
+  const body = `${device.id}.${now}`;
+  return { device, token: `${body}.${hmac(secret, `device:${body}`)}` };
+}
+
+export function readToken(secret: string, token: string | undefined): Device | null {
+  const [id, issuedAt, signature] = token?.split('.') ?? [];
+  if (!id || !issuedAt || !signature) return null;
+  if (!safeEqual(signature, hmac(secret, `device:${id}.${issuedAt}`))) return null;
+  return { id, issuedAt: Number(issuedAt) };
 }
 
 /** Expands an IPv6 address and keeps the /64, which is what one home or phone gets. */
