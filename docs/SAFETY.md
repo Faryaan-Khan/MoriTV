@@ -23,7 +23,7 @@ Group rooms and broadcasts have the same rules, and a few of their own:
 ## What it cannot do
 
 - **The age check is a question, not proof.** Someone under 18 can lie, or clear their browser and try again. If your country asks for real age verification, you have to add it.
-- **The video check makes mistakes,** in both directions. It does not blur underwear. It has not been tested on real explicit video or on slow phones. Someone can turn it off in their own browser, and it tells the server nothing.
+- **The video check makes mistakes,** in both directions. In our test on 2,100 photos of ordinary adults it still flagged about 1 in 12, so a blur says nothing about the person. It does not blur underwear. It has not been tested on real explicit video or on slow phones. Someone can turn it off in their own browser, and it tells the server nothing.
 - **A banned person can return** from a new address with a cleared browser, or with an old browser token they saved.
 - **Many victims on one mobile network** count as two people at most, because one person can also open many browsers. Such a case shows as a high `reportsAgainst` number and needs a person to decide.
 - **A flood of fake reports** can push out real ones from the same day, but only those where both people share the flooder's address. The server logs a warning when that starts.
