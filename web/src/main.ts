@@ -21,7 +21,15 @@ import {
   placeName,
   type Text,
 } from './i18n.ts';
-import { Session, type Matched } from './session.ts';
+import {
+  Session,
+  canReport,
+  reportFromLobby,
+  type Accusation,
+  type Matched,
+  type PastMatch,
+  untilTooLate,
+} from './session.ts';
 import { createVeil, prepareVideoCheck } from './veil.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -42,6 +50,7 @@ const tag = $('tag');
 const log = $<HTMLOListElement>('log');
 const chatText = $<HTMLInputElement>('chat-text');
 const reportButton = $<HTMLButtonElement>('report');
+const reportLast = $<HTMLButtonElement>('report-last');
 const reportDialog = $<HTMLDialogElement>('report-dialog');
 
 const UNDERAGE_KEY = 'moritv.adultOn';
@@ -53,6 +62,9 @@ let lang: Lang = 'mfe';
 let session: Session | null = null;
 let media: MediaStream | null = null;
 let rematch = 0;
+/** The last person met before Stop, so they can still be reported from the lobby. */
+let lastPerson: PastMatch | null = null;
+let hideReportLast = 0;
 let statusText: Text = 'searching';
 
 const t = (key: Text) => TEXT[lang][key];
@@ -157,16 +169,18 @@ function checkAge(): Text | null {
   return 'tooYoung';
 }
 
+const readProfile = (): Profile => ({
+  langs: values($('langs')) as Lang[],
+  interests: values($('interests')) as Interest[],
+  ...(placeSelect.value ? { place: placeSelect.value as Place } : {}),
+});
+
 async function start() {
   joinError.textContent = '';
   const ageProblem = checkAge();
   if (ageProblem) return void (joinError.textContent = t(ageProblem));
 
-  const profile: Profile = {
-    langs: values($('langs')) as Lang[],
-    interests: values($('interests')) as Interest[],
-    ...(placeSelect.value ? { place: placeSelect.value as Place } : {}),
-  };
+  const profile = readProfile();
   if (!profile.langs.length) return void (joinError.textContent = t('pickLang'));
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
 
@@ -194,19 +208,32 @@ async function start() {
   room.hidden = false;
   setStatus('searching');
   void prepareVideoCheck();
-  session = new Session(profile, media, events);
+  session = new Session(profile, media, events, lastPerson);
+  reportButton.disabled = !canReport(lastPerson);
+  setLastPerson(null);
+}
+
+function setLastPerson(past: PastMatch | null) {
+  lastPerson = past;
+  reportLast.hidden = !canReport(past);
+  $('lobby-note').textContent = '';
+  clearTimeout(hideReportLast);
+  if (past) hideReportLast = window.setTimeout(() => setLastPerson(null), untilTooLate(past));
 }
 
 function stop(message = '') {
+  if (reportDialog.open) reportDialog.close('cancel');
   clearTimeout(rematch);
   veil.reset();
-  if (session?.close() === false) message ||= t('reportFailed');
+  if (session) {
+    if (!session.close()) message ||= t('reportFailed');
+    setLastPerson(session.previous);
+  }
   session = null;
   media?.getTracks().forEach((track) => track.stop());
   media = null;
   local.srcObject = remote.srcObject = null;
   reportButton.disabled = true;
-  if (reportDialog.open) reportDialog.close('cancel');
   room.hidden = true;
   lobby.hidden = false;
   joinError.textContent = message;
@@ -340,10 +367,8 @@ for (const button of document.querySelectorAll<HTMLElement>('[data-open]')) {
 /** Who the form is about is fixed when it opens, because people come and go meanwhile. */
 let reportable: Record<'current' | 'previous', string | null> = { current: null, previous: null };
 
-reportButton.addEventListener('click', () => {
-  if (!session) return;
-  reportable = { current: session.current, previous: session.previous };
-  const { current, previous } = reportable;
+function openReport(current: string | null, previous: string | null) {
+  reportable = { current, previous };
   if (!current && !previous) return;
   reportDialog.returnValue = 'cancel';
   reportDialog.querySelector('form')!.reset();
@@ -351,6 +376,12 @@ reportButton.addEventListener('click', () => {
   const who = $<HTMLFieldSetElement>('who');
   who.hidden = who.disabled = !(current && previous);
   reportDialog.showModal();
+}
+reportButton.addEventListener('click', () => {
+  if (session) openReport(session.current, session.previous?.match ?? null);
+});
+reportLast.addEventListener('click', () => {
+  if (canReport(lastPerson)) openReport(null, lastPerson.match);
 });
 // Blocking needs no reason, so it skips the form's own check, but it does need a person.
 $('block').addEventListener('click', (e) => {
@@ -360,23 +391,34 @@ $('block').addEventListener('click', (e) => {
   who.querySelector('input')!.reportValidity();
 });
 reportDialog.addEventListener('close', () => {
-  if (!session) return;
   const action = reportDialog.returnValue;
   const picked = reportDialog.querySelector<HTMLInputElement>('[name=who]:checked')?.value;
   const match =
     reportable.current && reportable.previous
       ? reportable[picked as 'current' | 'previous']
       : (reportable.current ?? reportable.previous);
-  if (action === 'report' && match) {
-    const reason = reportDialog.querySelector<HTMLInputElement>('[name=reason]:checked')!.value;
+  if (match && (action === 'report' || action === 'block')) {
+    const reason = reportDialog.querySelector<HTMLInputElement>('[name=reason]:checked')?.value;
     const details = $<HTMLTextAreaElement>('details').value.trim();
-    session.report(match, reason as ReportReason, details);
-  } else if (action === 'block' && match) {
-    session.block(match);
+    const message: Accusation =
+      action === 'block'
+        ? { t: action, match }
+        : { t: action, match, reason: reason as ReportReason, ...(details ? { details } : {}) };
+    if (session) session.accuse(message);
+    else void accuseFromLobby(message);
   }
   // Carry on if that ended the chat, or if they left while the form was open.
-  if (!session.current) next();
+  if (session && !session.current) next();
 });
+
+async function accuseFromLobby(message: Accusation) {
+  const past = lastPerson;
+  setLastPerson(null);
+  const sent = await reportFromLobby(readProfile(), message);
+  if (session) return;
+  if (!sent) setLastPerson(past);
+  $('lobby-note').textContent = t(sent ? 'reported' : 'reportFailed');
+}
 
 restore();
 clearStranger();

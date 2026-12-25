@@ -2,17 +2,64 @@ import type {
   ClientMessage,
   IceServer,
   Profile,
-  ReportReason,
   ServerMessage,
   Signal,
 } from '../../shared/protocol.ts';
 
 const TOKEN_KEY = 'moritv.token';
 const CONNECT_TIMEOUT_MS = 20_000;
+const MAX_VIDEO_BITRATE = 1_500_000;
 /** A little less than the server allows. */
 const REPORTABLE_FOR_MS = 9 * 60_000;
+const LOBBY_REPORT_TIMEOUT_MS = 10_000;
 
 export type Matched = Extract<ServerMessage, { t: 'matched' }>;
+
+export interface PastMatch {
+  match: string;
+  endedAt: number;
+}
+
+export const untilTooLate = (past: PastMatch) =>
+  Math.max(0, past.endedAt + REPORTABLE_FOR_MS - Date.now());
+
+export const canReport = (past: PastMatch | null): past is PastMatch =>
+  past !== null && untilTooLate(past) > 0;
+
+const openSocket = () =>
+  new WebSocket(`${location.protocol === 'http:' ? 'ws' : 'wss'}://${location.host}/ws`);
+
+function hello(profile: Profile): ClientMessage {
+  const token = localStorage.getItem(TOKEN_KEY);
+  return { t: 'hello', adult: true, profile, ...(token ? { token } : {}) };
+}
+
+/** Sends one report without starting a chat. Resolves to whether the server took it. */
+export function reportFromLobby(profile: Profile, report: Accusation): Promise<boolean> {
+  return new Promise((resolve) => {
+    const ws = openSocket();
+    const finish = (sent: boolean) => {
+      clearTimeout(timer);
+      ws.onclose = null;
+      ws.close();
+      resolve(sent);
+    };
+    const timer = setTimeout(() => finish(false), LOBBY_REPORT_TIMEOUT_MS);
+    ws.onopen = () => ws.send(JSON.stringify(hello(profile)));
+    ws.onclose = () => finish(false);
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data as string) as ServerMessage;
+      if (msg.t === 'welcome') {
+        ws.send(JSON.stringify(report));
+        if (report.t === 'block') finish(true); // Blocks are not answered.
+      }
+      if (msg.t === 'reported') finish(true);
+      if (msg.t === 'report-failed') finish(false);
+    };
+  });
+}
+
+export type Accusation = ClientMessage & { t: 'report' | 'block' };
 
 export interface SessionEvents {
   online(count: number): void;
@@ -25,6 +72,15 @@ export interface SessionEvents {
   offline(): void;
   notice(kind: 'reported' | 'report-failed' | 'too-fast' | 'too-many-connections'): void;
   banned(until: number): void;
+}
+
+/** Keeps calls affordable on mobile data and on the server that relays them. */
+async function capVideo(pc: RTCPeerConnection): Promise<void> {
+  const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
+  if (!sender) return;
+  const params = sender.getParameters();
+  for (const e of params.encodings) e.maxBitrate = MAX_VIDEO_BITRATE;
+  await sender.setParameters(params).catch(() => undefined);
 }
 
 /** One visit: a WebSocket to the server and, while matched, a peer connection. */
@@ -44,11 +100,17 @@ export class Session {
   #match: string | null = null;
   /** Whether the two people in this match have seen or read anything of each other. */
   #met = false;
-  #previous: { match: string; endedAt: number } | null = null;
+  #previous: PastMatch | null;
   /** Reports the server has not confirmed. Sent again after a reconnect. */
   #reports = new Map<string, ClientMessage & { t: 'report' }>();
 
-  constructor(profile: Profile, media: MediaStream, events: SessionEvents) {
+  constructor(
+    profile: Profile,
+    media: MediaStream,
+    events: SessionEvents,
+    previous: PastMatch | null,
+  ) {
+    this.#previous = previous;
     this.#profile = profile;
     this.#media = media;
     this.#events = events;
@@ -60,9 +122,8 @@ export class Session {
   }
 
   /** The match before, for as long as it can be reported: people often leave right after. */
-  get previous(): string | null {
-    const p = this.#previous;
-    return p && Date.now() - p.endedAt < REPORTABLE_FOR_MS ? p.match : null;
+  get previous(): PastMatch | null {
+    return canReport(this.#previous) ? this.#previous : null;
   }
 
   next(): void {
@@ -76,16 +137,10 @@ export class Session {
     return true;
   }
 
-  report(match: string, reason: ReportReason, details: string): void {
-    const report = { t: 'report' as const, match, reason, ...(details ? { details } : {}) };
-    this.#reports.set(match, report);
-    this.#send(report);
-    this.#forget(match);
-  }
-
-  block(match: string): void {
-    this.#send({ t: 'block', match });
-    this.#forget(match);
+  accuse(message: Accusation): void {
+    if (message.t === 'report') this.#reports.set(message.match, message);
+    this.#send(message);
+    this.#forget(message.match);
   }
 
   /** Returns false if a report could not be sent. */
@@ -99,13 +154,10 @@ export class Session {
   }
 
   #open(): void {
-    const ws = new WebSocket(
-      `${location.protocol === 'http:' ? 'ws' : 'wss'}://${location.host}/ws`,
-    );
+    const ws = openSocket();
     this.#ws = ws;
     ws.onopen = () => {
-      const token = localStorage.getItem(TOKEN_KEY);
-      this.#send({ t: 'hello', adult: true, profile: this.#profile, ...(token ? { token } : {}) });
+      this.#send(hello(this.#profile));
     };
     ws.onmessage = (e) => this.#receive(JSON.parse(e.data as string) as ServerMessage);
     ws.onclose = () => {
@@ -196,6 +248,7 @@ export class Session {
       if (pc.connectionState === 'connected') {
         clearTimeout(this.#timeout);
         this.#met = true;
+        void capVideo(pc);
         this.#events.connected();
       }
       if (pc.connectionState === 'failed') this.#fail();

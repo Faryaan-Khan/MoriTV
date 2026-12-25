@@ -45,6 +45,7 @@ const en = {
   reportFailed:
     'We could not send your report. If you are in danger, use “Get help” at the bottom of the page.',
   reportTitle: 'What happened?',
+  reportLast: 'Report the last person',
   reportWho: 'Who is this about?',
   reportCurrent: 'The person here now',
   reportPrevious: 'The person before',
@@ -111,6 +112,7 @@ const fr: Record<Text, string> = {
   reportFailed:
     'Le signalement n’a pas pu être envoyé. En cas de danger, touchez « Trouver de l’aide » en bas de la page.',
   reportTitle: 'Que s’est-il passé ?',
+  reportLast: 'Signaler la dernière personne',
   reportWho: 'De qui s’agit-il ?',
   reportCurrent: 'La personne ici maintenant',
   reportPrevious: 'La personne d’avant',
@@ -175,6 +177,7 @@ const mfe: Record<Text, string> = {
   reported: 'Mersi. To pa pou rezwenn sa dimounn-la.',
   reportFailed: 'Nou pa finn resi avoy to rapor. Si to an danze, tap lor “Gagn led” anba paz-la.',
   reportTitle: 'Ki finn arive?',
+  reportLast: 'Raport dernie dimounn-la',
   reportWho: 'Lor kisann-la sa?',
   reportCurrent: 'Dimounn ki la aster',
   reportPrevious: 'Dimounn avan',
