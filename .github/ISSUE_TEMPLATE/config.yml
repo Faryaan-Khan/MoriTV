@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Faryaan-Khan/MoriTV/discussions
+    about: Ask, or talk something through before opening an issue.
+  - name: Security problem
+    url: https://github.com/Faryaan-Khan/MoriTV/security/advisories/new
+    about: Report it privately, not in an issue.
+  - name: Someone hurt or threatened you on MoriTV
+    url: https://cyber86999.govmu.org/cyber86999/
+    about: Call the police on 999, or report online crime in Mauritius on 86999.
