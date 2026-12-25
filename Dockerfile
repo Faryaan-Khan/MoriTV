@@ -9,8 +9,11 @@ RUN npm run build && npm prune --omit=dev
 FROM node:26-slim
 ENV NODE_ENV=production DATA_DIR=/data
 WORKDIR /app
-# The server needs one package at run time. Everything else is already bundled into dist.
+# What the server loads at run time. Everything else is already bundled into dist.
 COPY --from=build /app/node_modules/ws ./node_modules/ws
+COPY --from=build /app/node_modules/livekit-server-sdk ./node_modules/livekit-server-sdk
+COPY --from=build /app/node_modules/@livekit/protocol ./node_modules/@livekit/protocol
+COPY --from=build /app/node_modules/@bufbuild/protobuf ./node_modules/@bufbuild/protobuf
 COPY --from=build /app/package.json ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/shared ./shared

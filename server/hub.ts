@@ -8,8 +8,11 @@ import {
 import type { Config } from './config.ts';
 import { hashIp, iceServers, issueToken, readToken } from './identity.ts';
 import { Matchmaker, sharedInterests } from './matchmaker.ts';
+import type { Media } from './media.ts';
 import { TRUSTED_AFTER_MS, type Moderation } from './moderation.ts';
 import { RateLimit } from './rate-limit.ts';
+import { Spaces } from './spaces.ts';
+import { keep, REPORT_WINDOW_MS } from './transcript.ts';
 
 /** The part of a WebSocket the hub needs, so tests can use a plain object. */
 export interface Connection {
@@ -18,14 +21,6 @@ export interface Connection {
 }
 
 const NOBODY: Profile = { langs: [], interests: [] };
-/**
- * The start and the end of a chat are kept for reports. Filler typed after a threat has to
- * get through the end before it hides anything, and never reaches the start.
- */
-const FIRST_LINES_KEPT = 50;
-const LAST_LINES_KEPT = 150;
-/** People report just after leaving, so a finished match can still be reported for a while. */
-const REPORT_WINDOW_MS = 10 * 60_000;
 
 export class Client {
   device = '';
@@ -46,6 +41,11 @@ export class Client {
     this.nexts = new RateLimit(10, 0.7, now);
   }
 }
+
+type SpaceMessage = Exclude<
+  ClientMessage,
+  { t: 'hello' | 'next' | 'stop' | 'signal' | 'chat' | 'block' | 'report' }
+>;
 
 interface Side {
   client: Client;
@@ -70,11 +70,18 @@ export class Hub {
   #clients = new Set<Client>();
   #matchmaker = new Matchmaker<Client>();
   #matches = new Map<string, Match>();
+  #spaces: Spaces | null;
   #lastOnline = 0;
 
-  constructor(config: Config, moderation: Moderation) {
+  /** Without `media` there are no group rooms or broadcasts. */
+  constructor(config: Config, moderation: Moderation, media: Media | null = null) {
     this.#config = config;
     this.#moderation = moderation;
+    this.#spaces =
+      media &&
+      new Spaces(config, moderation, this.#matchmaker, media, (device, now) =>
+        this.kick(device, now),
+      );
   }
 
   get online(): number {
@@ -113,6 +120,7 @@ export class Hub {
   /** Called about once a second. */
   tick(now: number): void {
     this.#pair(now);
+    this.#spaces?.tick(now);
     for (const [id, m] of this.#matches) {
       if (m.endedAt !== null && now - m.endedAt > REPORT_WINDOW_MS) this.#matches.delete(id);
     }
@@ -143,7 +151,8 @@ export class Hub {
     // Someone who had a chat minutes ago is not arriving: they may be back to report it.
     const arriving =
       now - device.issuedAt < TRUSTED_AFTER_MS &&
-      ![...this.#matches.values()].some((m) => m.sides.some((s) => s.device === device.id));
+      ![...this.#matches.values()].some((m) => m.sides.some((s) => s.device === device.id)) &&
+      !this.#spaces?.remembers(device.id);
     if (this.#rejectIfBanned(client, now, arriving)) return;
     client.conn.send({
       t: 'welcome',
@@ -177,10 +186,7 @@ export class Hub {
         if (!partner) return;
         if (!client.chats.take(now)) return client.conn.send({ t: 'error', code: 'too-fast' });
         const match = client.match!;
-        match.chat.push({ from: match.sides.find((s) => s !== partner)!, text: msg.text });
-        if (match.chat.length > FIRST_LINES_KEPT + LAST_LINES_KEPT) {
-          match.chat.splice(FIRST_LINES_KEPT, 1);
-        }
+        keep(match.chat, { from: match.sides.find((s) => s !== partner)!, text: msg.text });
         return partner.client.conn.send(msg);
       }
 
@@ -219,8 +225,33 @@ export class Hub {
         me.reported = true;
         taken();
         if (outcome === 'banned') this.kick(them.device, now);
+        return;
       }
+
+      default:
+        if (this.#spaces) return this.#handleSpace(this.#spaces, client, msg, now);
+        return client.conn.send({ t: 'error', code: 'bad-message' });
     }
+  }
+
+  #handleSpace(spaces: Spaces, client: Client, msg: SpaceMessage, now: number): void {
+    switch (msg.t) {
+      case 'live-list':
+        return client.conn.send({ t: 'live-list', lives: spaces.list(client) });
+      case 'space-chat':
+        return spaces.chat(client, msg, now);
+      case 'space-block':
+        return spaces.block(client, msg, now);
+      case 'space-report':
+        return spaces.report(client, msg, now);
+    }
+    // Everything left is a way into a space.
+    if (!client.nexts.take(now)) return client.conn.send({ t: 'error', code: 'too-fast' });
+    if (this.#rejectIfBanned(client, now)) return;
+    this.#leaveMatch(client, now);
+    if (msg.t === 'group') return spaces.joinGroup(client, now);
+    if (msg.t === 'live-start') return spaces.goLive(client, msg.title, now);
+    spaces.watch(client, msg.space, now);
   }
 
   /** The other side of the client's current match, or null if the message is for an old one. */
@@ -230,6 +261,11 @@ export class Hub {
   }
 
   #leave(client: Client, now: number): void {
+    this.#spaces?.leave(client, now);
+    this.#leaveMatch(client, now);
+  }
+
+  #leaveMatch(client: Client, now: number): void {
     this.#matchmaker.remove(client);
     const match = client.match;
     if (!match) return;

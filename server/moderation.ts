@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ReportReason } from '../shared/protocol.ts';
+import type { ReportReason, SpaceKind } from '../shared/protocol.ts';
 
 export interface Person {
   device: string;
@@ -30,6 +30,10 @@ export interface Report {
   chat: ChatLine[];
   /** Too many reports between these two addresses for this chat to be stored. */
   chatDropped?: true;
+  /** Not set for one-to-one chats. */
+  where?: SpaceKind;
+  /** The title of the broadcast, when its broadcaster was reported. */
+  title?: string;
 }
 
 const HOUR = 3_600_000;

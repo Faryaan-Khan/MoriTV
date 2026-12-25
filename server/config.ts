@@ -19,6 +19,13 @@ export interface Config {
   /** Different people who must report someone within a day before they are banned. */
   reportsToBan: number;
   maxConnectionsPerIp: number;
+  /** The video server for group rooms and broadcasts. Null turns both off. */
+  livekit: { url: string; apiUrl: string; key: string; secret: string } | null;
+  groupSize: number;
+  /** These three put a ceiling on bandwidth, which is what a video server costs most of. */
+  maxGroupRooms: number;
+  maxBroadcasts: number;
+  maxViewers: number;
 }
 
 const list = (v: string | undefined) =>
@@ -31,6 +38,22 @@ function count(name: string, v: string | undefined, fallback: number): number {
   const n = v ? Number(v) : fallback;
   if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a whole number, got "${v}"`);
   return n;
+}
+
+function livekit(env: Record<string, string | undefined>): Config['livekit'] {
+  const url = env.LIVEKIT_URL;
+  if (!url) return null;
+  if (!/^wss?:\/\//.test(url) || !URL.canParse(url)) {
+    throw new Error('LIVEKIT_URL must start with wss:// (or ws:// on your own machine)');
+  }
+  const [key, secret] = [env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET];
+  if (!key || !secret) throw new Error('LIVEKIT_URL needs LIVEKIT_API_KEY and LIVEKIT_API_SECRET');
+  return {
+    url,
+    apiUrl: (env.LIVEKIT_API_URL || url.replace(/^ws/, 'http')).replace(/\/+$/, ''),
+    key,
+    secret,
+  };
 }
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
@@ -64,5 +87,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       1,
       count('MAX_CONNECTIONS_PER_IP', env.MAX_CONNECTIONS_PER_IP, 50),
     ),
+    livekit: livekit(env),
+    groupSize: Math.max(2, count('GROUP_SIZE', env.GROUP_SIZE, 6)),
+    maxGroupRooms: count('MAX_GROUP_ROOMS', env.MAX_GROUP_ROOMS, 4),
+    maxBroadcasts: count('MAX_BROADCASTS', env.MAX_BROADCASTS, 1),
+    maxViewers: count('MAX_VIEWERS', env.MAX_VIEWERS, 100),
   };
 }

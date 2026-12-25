@@ -5,6 +5,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { Config } from './config.ts';
 import { Hub } from './hub.ts';
 import { clientIp, safeEqual } from './identity.ts';
+import { LiveKitMedia } from './media.ts';
 import { Moderation } from './moderation.ts';
 
 const TYPES: Record<string, string> = {
@@ -71,7 +72,7 @@ export interface App {
 
 export function createApp(config: Config, webRoot: string): App {
   const moderation = new Moderation(config.dataDir, config.reportsToBan);
-  const hub = new Hub(config, moderation);
+  const hub = new Hub(config, moderation, config.livekit && new LiveKitMedia(config.livekit));
 
   function admin(req: IncomingMessage, res: ServerResponse, url: URL): void {
     const given = req.headers.authorization?.replace(/^Bearer /, '') ?? '';
@@ -112,7 +113,9 @@ export function createApp(config: Config, webRoot: string): App {
       return json(res, 405, { error: 'method not allowed' });
     }
     if (path === '/healthz') return json(res, 200, { ok: true });
-    if (path === '/api/stats') return json(res, 200, { online: hub.online });
+    if (path === '/api/stats') {
+      return json(res, 200, { online: hub.online, spaces: config.livekit !== null });
+    }
     void serveFile(webRoot, path, res);
   });
 
