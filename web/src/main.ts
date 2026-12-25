@@ -22,6 +22,7 @@ import {
   type Text,
 } from './i18n.ts';
 import { Session, type Matched } from './session.ts';
+import { createVeil, prepareVideoCheck } from './veil.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -55,6 +56,11 @@ let rematch = 0;
 let statusText: Text = 'searching';
 
 const t = (key: Text) => TEXT[lang][key];
+
+const veil = createVeil(remote, reveal, (label) => {
+  reveal.dataset.t = label;
+  reveal.textContent = t(label);
+});
 
 // Language
 
@@ -187,11 +193,13 @@ async function start() {
   lobby.hidden = true;
   room.hidden = false;
   setStatus('searching');
+  void prepareVideoCheck();
   session = new Session(profile, media, events);
 }
 
 function stop(message = '') {
   clearTimeout(rematch);
+  veil.reset();
   session?.close();
   session = null;
   media?.getTracks().forEach((track) => track.stop());
@@ -221,9 +229,8 @@ function say(text: string, who: 'me' | 'them' | 'system') {
 }
 
 function clearStranger() {
+  veil.reset();
   remote.srcObject = null;
-  remote.classList.add('covered');
-  reveal.hidden = true;
   tag.hidden = true;
   testcard.hidden = false;
 }
@@ -263,8 +270,7 @@ const events = {
   connected() {
     testcard.hidden = true;
     statusLine.textContent = '';
-    // Strangers start blurred. Nobody should be shown something they did not choose to see.
-    reveal.hidden = false;
+    veil.watch();
     say(t('connected'), 'system');
   },
   chat(text: string) {
@@ -306,10 +312,6 @@ $('next').addEventListener('click', next);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !e.isComposing && session && !document.querySelector('dialog[open]'))
     next();
-});
-reveal.addEventListener('click', () => {
-  remote.classList.remove('covered');
-  reveal.hidden = true;
 });
 for (const [id, kind] of [
   ['mic', 'audio'],

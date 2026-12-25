@@ -40,6 +40,7 @@ const en = {
   banned: 'You were reported and cannot use MoriTV until',
   bothLike: 'You both like',
   reveal: 'Tap to show video',
+  explicit: 'This may be explicit. Tap to show anyway',
   reported: 'Thank you. You will not meet this person again.',
   reportTitle: 'What happened?',
   details: 'Anything else? (optional)',
@@ -100,6 +101,7 @@ const fr: Record<Text, string> = {
   banned: 'Vous avez été signalé et ne pouvez pas utiliser MoriTV avant le',
   bothLike: 'Vous aimez tous les deux',
   reveal: 'Toucher pour voir la vidéo',
+  explicit: 'Image peut-être explicite. Toucher pour voir quand même',
   reported: 'Merci. Vous ne reverrez plus cette personne.',
   reportTitle: 'Que s’est-il passé ?',
   details: 'Autre chose ? (facultatif)',
@@ -159,6 +161,7 @@ const mfe: Record<Text, string> = {
   banned: 'Dimounn finn raport twa. To pa kapav servi MoriTV ziska',
   bothLike: 'Zot tou le de kontan',
   reveal: 'Tap isi pou trouv video',
+  explicit: 'Kapav ena nidite. Tap isi si to anvi trouve kanmem',
   reported: 'Mersi. To pa pou rezwenn sa dimounn-la.',
   reportTitle: 'Ki finn arive?',
   details: 'Lezot detay (si to anvi)',
@@ -277,6 +280,7 @@ export const RULES: Record<Lang, string[]> = {
   mfe: [
     'To bizin ena 18 an ouswa plis.',
     'Pena nidite, pena sex, pena menas, pena laenn.',
+    'To brawzer get video lot dimounn-la ek flout li si ena nidite. Tou sa fer lor to laparey, ek li kapav fer erer.',
     'Pa anrezistre ni pran foto lezot dimounn san zot permision.',
     'Pa donn to nimero, to ladres ouswa larzan.',
     'Video ek son al direk ant zot de. MoriTV pa trouv zot ek pa gard zot. Lot dimounn-la kapav trouv to ladres IP.',
@@ -285,6 +289,7 @@ export const RULES: Record<Lang, string[]> = {
   fr: [
     'Vous devez avoir 18 ans ou plus.',
     'Pas de nudité, de sexe, de menaces ni de haine.',
+    'Votre navigateur cherche la nudité dans la vidéo de l’autre personne et la floute. Tout se passe sur votre appareil, et il peut se tromper.',
     'N’enregistrez et ne photographiez personne sans son accord.',
     'Ne donnez ni numéro, ni adresse, ni argent.',
     'La vidéo et le son vont directement d’une personne à l’autre. MoriTV ne les voit pas et ne les garde pas. L’autre personne peut connaître votre adresse IP.',
@@ -293,6 +298,7 @@ export const RULES: Record<Lang, string[]> = {
   en: [
     'You must be 18 or over.',
     'No nudity, no sex, no threats, no hate.',
+    'Your browser checks the other person’s video for nudity and blurs it. That happens on your device, and it can be wrong.',
     'Do not record or photograph anyone without their permission.',
     'Do not share your number, address or money.',
     'Video and sound go straight between the two of you. MoriTV does not see or keep them. The other person may be able to learn your IP address.',

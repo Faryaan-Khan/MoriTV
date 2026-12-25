@@ -253,10 +253,10 @@ small {
 #local {
   transform: scaleX(-1);
 }
-#remote {
+video {
   transition: filter 0.3s;
 }
-#remote.covered {
+video.covered {
   filter: blur(40px) brightness(0.6);
   transform: scale(1.15);
 }

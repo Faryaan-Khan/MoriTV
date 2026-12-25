@@ -15,6 +15,7 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
+  '.wasm': 'application/wasm',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -22,6 +23,7 @@ const TYPES: Record<string, string> = {
 const SECURITY_HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'", // the on-device video check is WebAssembly
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
