@@ -4,6 +4,31 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
+Improves reporting and the video relay. Use this version or later for a public server.
+
+### Added
+
+- Report the last person from the first page, for nine minutes after you press Stop
+- Guides for free hosting on Oracle Cloud, for updating, and for backing up reports and bans
+
+### Changed
+
+- Video uses at most 1.5 Mbit/s each way, to save mobile data
+- Reports keep the first 50 and last 150 messages of a chat
+- Limits on report floods, and on how much of the relay one visitor can use
+
+### Fixed
+
+- Someone on a banned network can come back to report a chat they were just in
+- Relayed calls now connect on hosts behind NAT, such as Oracle Cloud
+
+### Before you update
+
+- Open UDP ports 49160 to 50159.
+- If your server only has a private address of its own, set `PRIVATE_IP`.
+
 ## [0.1.0] - 2026-12-25
 
 The first version: random one-to-one video chat for Mauritius.
@@ -28,5 +53,6 @@ The first version: random one-to-one video chat for Mauritius.
 - The Kreol text has not been reviewed by native speakers yet. [You can help](https://github.com/Faryaan-Khan/MoriTV/issues/5).
 - Read [what the safety features can and cannot do](https://github.com/Faryaan-Khan/MoriTV/blob/main/docs/SAFETY.md) before you run a public server.
 
-[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Faryaan-Khan/MoriTV/releases/tag/v0.1.0
