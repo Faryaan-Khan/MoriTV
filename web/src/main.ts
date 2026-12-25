@@ -177,6 +177,10 @@ async function start() {
   } finally {
     button.disabled = false;
   }
+  for (const track of media.getTracks()) {
+    // Only fires when the device goes away, not when we stop the track ourselves.
+    track.addEventListener('ended', () => stop(t('noCamera')));
+  }
   local.srcObject = media;
   for (const id of ['mic', 'cam']) $(id).setAttribute('aria-pressed', 'true');
   log.replaceChildren();
@@ -300,7 +304,8 @@ joinForm.addEventListener('submit', (e) => {
 $('stop').addEventListener('click', () => stop());
 $('next').addEventListener('click', next);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && session && !document.querySelector('dialog[open]')) next();
+  if (e.key === 'Escape' && !e.isComposing && session && !document.querySelector('dialog[open]'))
+    next();
 });
 reveal.addEventListener('click', () => {
   remote.classList.remove('covered');
