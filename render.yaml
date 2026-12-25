@@ -1,0 +1,29 @@
+# One free MoriTV on Render. See docs/RENDER.md.
+services:
+  - type: web
+    name: moritv
+    runtime: image
+    image:
+      url: ghcr.io/faryaan-khan/moritv:latest
+    plan: free
+    region: frankfurt
+    healthCheckPath: /healthz
+    envVars:
+      - key: SECRET
+        generateValue: true
+      - key: ADMIN_TOKEN
+        generateValue: true
+      # Cloudflare stands in front of Render, sets this header and refuses forged ones.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: TRUSTED_PROXIES
+        value: '1'
+      - key: RELAY_ONLY
+        value: 'true'
+      - key: TURN_URLS
+        value: turn:free.expressturn.com:3478?transport=udp,turn:free.expressturn.com:3478?transport=tcp
+      # Render asks for these two.
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_PASSWORD
+        sync: false

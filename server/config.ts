@@ -14,6 +14,8 @@ export interface Config {
   stunUrls: string[];
   turnUrls: string[];
   turnSecret: string;
+  /** For services that give one fixed login instead of a secret. Every visitor receives it. */
+  turnLogin: { username: string; password: string } | null;
   /** Send all media through TURN so strangers never learn each other's IP address. */
   relayOnly: boolean;
   /** Different people who must report someone within a day before they are banned. */
@@ -40,6 +42,14 @@ function count(name: string, v: string | undefined, fallback: number): number {
   return n;
 }
 
+function turnLogin(env: Record<string, string | undefined>): Config['turnLogin'] {
+  const [username, password] = [env.TURN_USERNAME, env.TURN_PASSWORD];
+  if (!username && !password) return null;
+  if (!username || !password) throw new Error('TURN_USERNAME and TURN_PASSWORD go together');
+  if (env.TURN_SECRET) throw new Error('Set TURN_SECRET or TURN_USERNAME, not both');
+  return { username, password };
+}
+
 function livekit(env: Record<string, string | undefined>): Config['livekit'] {
   const url = env.LIVEKIT_URL;
   if (!url) return null;
@@ -59,6 +69,7 @@ function livekit(env: Record<string, string | undefined>): Config['livekit'] {
 export function loadConfig(env: Record<string, string | undefined>): Config {
   const turnUrls = list(env.TURN_URLS);
   const turnSecret = env.TURN_SECRET ?? '';
+  const login = turnLogin(env);
   const relayOnly = env.RELAY_ONLY === 'true';
 
   if (env.NODE_ENV === 'production' && (env.SECRET ?? '').length < 32) {
@@ -67,7 +78,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   if (env.ADMIN_TOKEN && env.ADMIN_TOKEN.length < 32) {
     throw new Error('ADMIN_TOKEN must be at least 32 characters');
   }
-  if (turnUrls.length && !turnSecret) throw new Error('TURN_URLS needs TURN_SECRET');
+  if (turnUrls.length && !turnSecret && !login) {
+    throw new Error('TURN_URLS needs TURN_SECRET, or TURN_USERNAME and TURN_PASSWORD');
+  }
   if (relayOnly && !turnUrls.length) throw new Error('RELAY_ONLY needs TURN_URLS');
 
   return {
@@ -81,6 +94,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     stunUrls: env.STUN_URLS === undefined ? ['stun:stun.l.google.com:19302'] : list(env.STUN_URLS),
     turnUrls,
     turnSecret,
+    turnLogin: login,
     relayOnly,
     reportsToBan: Math.max(1, count('REPORTS_TO_BAN', env.REPORTS_TO_BAN, 3)),
     maxConnectionsPerIp: Math.max(

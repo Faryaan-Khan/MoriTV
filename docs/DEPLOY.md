@@ -59,26 +59,31 @@ docker compose run --rm -T --no-deps moritv sh -c 'cat > /data/moderation.json' 
 docker compose up -d
 ```
 
+## Without a server or a bank card
+
+[Render](RENDER.md) runs MoriTV for free, with video through ExpressTURN's free plan. It is good for trying it with friends, but it sleeps when nobody visits and forgets bans when it restarts.
+
 ## Without TURN
 
 `docker run -p 3000:3000 -e SECRET=… -v moritv:/data ghcr.io/faryaan-khan/moritv` behind any HTTPS proxy is enough to try it. Calls between two strict networks, which includes many mobile ones, will not connect without TURN.
 
 ## Settings
 
-| Variable                   | Default           | Meaning                                                                                                               |
-| -------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `SECRET`                   | random            | Signs device tokens and hashes addresses. Required in production, 32 characters or more. Changing it lifts every ban. |
-| `ADMIN_TOKEN`              | off               | Turns on the admin API. 32 characters or more.                                                                        |
-| `PORT`                     | `3000`            |                                                                                                                       |
-| `DATA_DIR`                 | `data`            | Where reports and bans are saved. Keep it on a disk that survives restarts.                                           |
-| `ALLOWED_ORIGINS`          | own host          | Other sites that may connect, separated by commas                                                                     |
-| `TRUSTED_PROXIES`          | `0`               | How many proxies in front of the server add to the address header                                                     |
-| `CLIENT_IP_HEADER`         | `x-forwarded-for` | The header those proxies use                                                                                          |
-| `STUN_URLS`                | Google's          | Separated by commas. Empty for none.                                                                                  |
-| `TURN_URLS`, `TURN_SECRET` | none              | A TURN server that uses coturn's `use-auth-secret`                                                                    |
-| `RELAY_ONLY`               | `false`           | Sends all video through TURN, which hides people's IP addresses from each other and uses your bandwidth               |
-| `REPORTS_TO_BAN`           | `3`               | Different addresses that must report someone within a day                                                             |
-| `MAX_CONNECTIONS_PER_IP`   | `50`              | Mobile networks put many people behind one address, so do not set it low                                              |
+| Variable                         | Default           | Meaning                                                                                                                                      |
+| -------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SECRET`                         | random            | Signs device tokens and hashes addresses. Required in production, 32 characters or more. Changing it lifts every ban.                        |
+| `ADMIN_TOKEN`                    | off               | Turns on the admin API. 32 characters or more.                                                                                               |
+| `PORT`                           | `3000`            |                                                                                                                                              |
+| `DATA_DIR`                       | `data`            | Where reports and bans are saved. Keep it on a disk that survives restarts.                                                                  |
+| `ALLOWED_ORIGINS`                | own host          | Other sites that may connect, separated by commas                                                                                            |
+| `TRUSTED_PROXIES`                | `0`               | How many proxies in front of the server add to the address header                                                                            |
+| `CLIENT_IP_HEADER`               | `x-forwarded-for` | The header those proxies use                                                                                                                 |
+| `STUN_URLS`                      | Google's          | Separated by commas. Empty for none.                                                                                                         |
+| `TURN_URLS`, `TURN_SECRET`       | none              | A TURN server that uses coturn's `use-auth-secret`                                                                                           |
+| `TURN_USERNAME`, `TURN_PASSWORD` | none              | Instead of `TURN_SECRET`, for a TURN service with one fixed login. Every visitor's browser receives it, so anyone can use up your allowance. |
+| `RELAY_ONLY`                     | `false`           | Sends all video through TURN, which hides people's IP addresses from each other and uses your bandwidth                                      |
+| `REPORTS_TO_BAN`                 | `3`               | Different addresses that must report someone within a day                                                                                    |
+| `MAX_CONNECTIONS_PER_IP`         | `50`              | Mobile networks put many people behind one address, so do not set it low                                                                     |
 
 **Get `TRUSTED_PROXIES` right.** Behind a proxy with `0`, everyone seems to share one address, so one ban keeps every new visitor out for an hour. With a number that is too high, people can fake their address.
 
