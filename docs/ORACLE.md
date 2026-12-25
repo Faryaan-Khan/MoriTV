@@ -25,6 +25,8 @@ In the console, add these ingress rules to the security list of the instance's s
 | TCP      | 80, 443, 3478     |
 | UDP      | 3478, 49160-50159 |
 
+For [group rooms and broadcasts](DEPLOY.md#group-rooms-and-live-broadcasts), also add TCP 7881 and UDP 7882. They need no rule on the server itself.
+
 Then, on the server, before you install Docker:
 
 ```sh

@@ -1,0 +1,11 @@
+{$DOMAIN} {
+	# Rooms and broadcasts. Browsers only need these paths, so LiveKit's own API stays private.
+	@livekit path /livekit/rtc /livekit/rtc/*
+	handle @livekit {
+		uri strip_prefix /livekit
+		reverse_proxy livekit:7880
+	}
+	handle {
+		reverse_proxy moritv:3000
+	}
+}

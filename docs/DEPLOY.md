@@ -21,7 +21,19 @@ If your provider gives the machine a private address and translates the public o
 
 Point the domain at the machine with an A record only. Docker hides the address of visitors who arrive over IPv6, so a ban on one of them would reach all of them.
 
+Do not run other UDP services on this machine that trust its private address. The TURN server can reach that address, because calls between two of its own users need it.
+
 For a free server near Mauritius, follow the [Oracle Cloud guide](ORACLE.md).
+
+### Group rooms and live broadcasts
+
+These are off by default, because they need a video server and much more bandwidth: up to about 56 GB an hour for a broadcast with 100 viewers, and 7 GB an hour for a full room. To turn them on:
+
+1. In `.env`, set `COMPOSE_PROFILES=rooms` and a new `LIVEKIT_API_SECRET`.
+2. Open two more ports: 7881 (TCP) and 7882 (UDP).
+3. Run `docker compose up -d`.
+
+`MAX_GROUP_ROOMS`, `MAX_BROADCASTS` and `MAX_VIEWERS` limit how much runs at once. They do not limit the total for the month, so watch your traffic.
 
 ### Update
 
