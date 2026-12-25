@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="MoriTV">
+  <path d="M46 28 32 9M82 28 96 9" stroke="#8791C9" stroke-width="7" stroke-linecap="round"/>
+  <clipPath id="s"><path d="M30 25h68a20 20 0 0 1 20 20v40a20 20 0 0 1-20 20H60l-22 18a3 3 0 0 1-5-2.500V105h-3a20 20 0 0 1-20-20V45a20 20 0 0 1 20-20Z"/></clipPath>
+  <g clip-path="url(#s)">
+    <path fill="#EA2839" d="M0 20h128v25H0z"/>
+    <path fill="#1A206D" d="M0 45h128v20H0z"/>
+    <path fill="#FFD500" d="M0 65h128v20H0z"/>
+    <path fill="#00A551" d="M0 85h128v43H0z"/>
+  </g>
+  <g fill="#fff"><circle cx="45" cy="64" r="17"/><circle cx="83" cy="64" r="17"/></g>
+  <g fill="#0D1033"><circle cx="51" cy="66" r="8"/><circle cx="77" cy="66" r="8"/></g>
+</svg>
