@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol.ts';
 import { loadConfig } from '../../server/config.ts';
 import { Hub, type Client } from '../../server/hub.ts';
@@ -199,6 +199,17 @@ describe('Moderation storage', () => {
     accused,
     chat: [],
   } as const;
+
+  it('still bans when the disk refuses the file', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mkdirSync(join(dir, 'moderation.json.tmp')); // A folder in the way makes the write fail.
+    for (const r of ['1', '2', '3']) {
+      moderation.report({ ...input, reporter: { device: r, ipHash: r }, chat: [] }, 0);
+    }
+    expect(moderation.bannedUntil(accused, 1)).not.toBeNull();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
 
   it('survives a restart and forgets old reports', () => {
     moderation.report({ ...input, chat: [] }, 1_000);
