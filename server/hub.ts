@@ -1,0 +1,257 @@
+import { randomUUID } from 'node:crypto';
+import {
+  parseClientMessage,
+  type ClientMessage,
+  type Profile,
+  type ServerMessage,
+} from '../shared/protocol.ts';
+import type { Config } from './config.ts';
+import { hashIp, iceServers, issueToken, readToken } from './identity.ts';
+import { Matchmaker, sharedInterests } from './matchmaker.ts';
+import type { Moderation } from './moderation.ts';
+import { RateLimit } from './rate-limit.ts';
+
+/** The part of a WebSocket the hub needs, so tests can use a plain object. */
+export interface Connection {
+  send(message: ServerMessage): void;
+  close(): void;
+}
+
+const NOBODY: Profile = { langs: [], interests: [] };
+const CHAT_LINES_KEPT = 30;
+/** People report just after leaving, so a finished match can still be reported for a while. */
+const REPORT_WINDOW_MS = 5 * 60_000;
+
+export class Client {
+  device = '';
+  profile = NOBODY;
+  match: Match | null = null;
+  conn: Connection;
+  ip: string;
+  frames: RateLimit;
+  chats: RateLimit;
+  nexts: RateLimit;
+
+  constructor(conn: Connection, ip: string, now: number) {
+    this.conn = conn;
+    this.ip = ip;
+    this.frames = new RateLimit(120, 30, now); // ICE candidates arrive in bursts
+    this.chats = new RateLimit(8, 2, now);
+    this.nexts = new RateLimit(10, 0.7, now);
+  }
+}
+
+interface Side {
+  client: Client;
+  device: string;
+  ipHash: string;
+  reported: boolean;
+}
+
+interface Match {
+  id: string;
+  sides: [Side, Side];
+  chat: { from: Side; text: string }[];
+  endedAt: number | null;
+}
+
+/** Owns every live connection and match. */
+export class Hub {
+  #config: Config;
+  #moderation: Moderation;
+  #clients = new Set<Client>();
+  #matchmaker = new Matchmaker<Client>();
+  #matches = new Map<string, Match>();
+  #lastOnline = 0;
+
+  constructor(config: Config, moderation: Moderation) {
+    this.#config = config;
+    this.#moderation = moderation;
+  }
+
+  get online(): number {
+    let n = 0;
+    for (const c of this.#clients) if (c.device) n += 1;
+    return n;
+  }
+
+  /** Returns null when this address already has too many connections open. */
+  connect(conn: Connection, ip: string, now: number): Client | null {
+    let sameIp = 0;
+    for (const c of this.#clients) if (c.ip === ip) sameIp += 1;
+    if (sameIp >= this.#config.maxConnectionsPerIp) {
+      conn.send({ t: 'error', code: 'too-many-connections' });
+      return null;
+    }
+    const client = new Client(conn, ip, now);
+    this.#clients.add(client);
+    return client;
+  }
+
+  disconnect(client: Client, now: number): void {
+    this.#leave(client, now);
+    this.#clients.delete(client);
+  }
+
+  receive(client: Client, raw: string, now: number): void {
+    if (!client.frames.take(now)) return client.conn.close();
+    const msg = parseClientMessage(raw);
+    if (!msg) return client.conn.send({ t: 'error', code: 'bad-message' });
+    if (msg.t === 'hello') return this.#hello(client, msg, now);
+    if (!client.device) return client.conn.send({ t: 'error', code: 'hello-first' });
+    this.#handle(client, msg, now);
+  }
+
+  /** Called about once a second. */
+  tick(now: number): void {
+    this.#pair(now);
+    for (const [id, m] of this.#matches) {
+      if (m.endedAt !== null && now - m.endedAt > REPORT_WINDOW_MS) this.#matches.delete(id);
+    }
+    const count = this.online;
+    if (count !== this.#lastOnline) {
+      this.#lastOnline = count;
+      for (const c of this.#clients) if (c.device) c.conn.send({ t: 'online', count });
+    }
+  }
+
+  /** Drops everyone connected from a device that has just been banned. */
+  kick(device: string, now: number): void {
+    for (const c of [...this.#clients]) if (c.device === device) this.#rejectIfBanned(c, now);
+  }
+
+  #hello(client: Client, msg: ClientMessage & { t: 'hello' }, now: number): void {
+    // Changing device mid-session would let someone slip out of a report.
+    if (client.device) return client.conn.send({ t: 'error', code: 'bad-message' });
+    const known = readToken(this.#config.secret, msg.token);
+    const { device, token } = known
+      ? { device: known, token: msg.token! }
+      : issueToken(this.#config.secret);
+    client.device = device;
+    client.profile = msg.profile;
+    if (this.#rejectIfBanned(client, now)) return;
+    client.conn.send({
+      t: 'welcome',
+      token,
+      iceServers: iceServers(this.#config, device, now),
+      relayOnly: this.#config.relayOnly,
+      online: this.online,
+    });
+  }
+
+  #handle(client: Client, msg: Exclude<ClientMessage, { t: 'hello' }>, now: number): void {
+    switch (msg.t) {
+      case 'next':
+        this.#leave(client, now);
+        if (!client.nexts.take(now)) {
+          return client.conn.send({ t: 'error', code: 'too-fast' });
+        }
+        if (this.#rejectIfBanned(client, now)) return;
+        client.conn.send({ t: 'waiting' });
+        this.#matchmaker.add(client, now);
+        return this.#pair(now);
+
+      case 'stop':
+        return this.#leave(client, now);
+
+      case 'signal':
+        return this.#partner(client, msg.match)?.client.conn.send(msg);
+
+      case 'chat': {
+        const partner = this.#partner(client, msg.match);
+        if (!partner) return;
+        if (!client.chats.take(now)) return client.conn.send({ t: 'error', code: 'too-fast' });
+        const match = client.match!;
+        match.chat.push({ from: match.sides.find((s) => s !== partner)!, text: msg.text });
+        if (match.chat.length > CHAT_LINES_KEPT) match.chat.shift();
+        return partner.client.conn.send(msg);
+      }
+
+      case 'block':
+      case 'report': {
+        const match = this.#matches.get(msg.match);
+        const me = match?.sides.find((s) => s.device === client.device);
+        const them = match?.sides.find((s) => s.device !== client.device);
+        if (!match || !me || !them) return;
+        this.#matchmaker.block(me.device, them.device);
+        if (client.match === match) this.#leave(client, now);
+        if (msg.t === 'block') return;
+
+        client.conn.send({ t: 'reported', match: match.id });
+        if (me.reported) return;
+        me.reported = true;
+        const banned = this.#moderation.report(
+          {
+            reason: msg.reason,
+            ...(msg.details ? { details: msg.details } : {}),
+            reporter: { device: me.device, ipHash: me.ipHash },
+            accused: { device: them.device, ipHash: them.ipHash },
+            chat: match.chat.map((l) => ({
+              from: l.from === me ? 'reporter' : 'accused',
+              text: l.text,
+            })),
+          },
+          now,
+        );
+        if (banned) this.kick(them.device, now);
+      }
+    }
+  }
+
+  /** The other side of the client's current match, or null if the message is for an old one. */
+  #partner(client: Client, matchId: string): Side | null {
+    if (client.match?.id !== matchId) return null;
+    return client.match.sides.find((s) => s.client !== client) ?? null;
+  }
+
+  #leave(client: Client, now: number): void {
+    this.#matchmaker.remove(client);
+    const match = client.match;
+    if (!match) return;
+    match.endedAt = now;
+    for (const { client: c } of match.sides) {
+      c.match = null;
+      if (c !== client) c.conn.send({ t: 'ended', match: match.id });
+    }
+  }
+
+  #pair(now: number): void {
+    for (const pair of this.#matchmaker.match(now)) {
+      const side = (client: Client): Side => ({
+        client,
+        device: client.device,
+        ipHash: hashIp(this.#config.secret, client.ip),
+        reported: false,
+      });
+      const match: Match = {
+        id: randomUUID(),
+        sides: [side(pair[0]), side(pair[1])],
+        chat: [],
+        endedAt: null,
+      };
+      this.#matches.set(match.id, match);
+      const interests = sharedInterests(pair[0].profile, pair[1].profile);
+      pair.forEach((client, i) => {
+        const { place } = pair[1 - i]!.profile;
+        client.match = match;
+        client.conn.send({
+          t: 'matched',
+          match: match.id,
+          initiator: i === 0,
+          interests,
+          ...(place ? { place } : {}),
+        });
+      });
+    }
+  }
+
+  #rejectIfBanned(client: Client, now: number): boolean {
+    const ipHash = hashIp(this.#config.secret, client.ip);
+    const until = this.#moderation.bannedUntil({ device: client.device, ipHash }, now);
+    if (until === null) return false;
+    this.#leave(client, now);
+    client.conn.send({ t: 'banned', until });
+    client.conn.close();
+    return true;
+  }
+}
