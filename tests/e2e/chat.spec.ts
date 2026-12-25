@@ -83,8 +83,15 @@ test('a report reaches the person it is about, even after a lost connection', as
   const b = await visitor(browser);
   await receivingVideo(a);
 
-  // The offender leaves, and an innocent person takes their place.
+  // The offender leaves. Someone passes by without ever connecting, then another person stays.
   await b.getByRole('button', { name: 'Stop' }).click();
+  const passerBy = await browser.newContext();
+  await passerBy.addInitScript(() => {
+    RTCPeerConnection.prototype.setRemoteDescription = () => new Promise(() => undefined);
+  });
+  const d = await visitor(passerBy);
+  await expect(a.getByRole('status')).toHaveText('Found someone. Connecting…');
+  await d.getByRole('button', { name: 'Stop' }).click();
   const c = await visitor(browser);
   await receivingVideo(c);
 
@@ -102,5 +109,5 @@ test('a report reaches the person it is about, even after a lost connection', as
   await expect(b.getByRole('alert')).toContainText('cannot use MoriTV until');
   await expect(b.locator('#lobby')).toBeVisible();
   await expect(c.locator('#room')).toBeVisible();
-  for (const p of [a, b, c]) await p.context().close();
+  for (const p of [a, b, c, d]) await p.context().close();
 });

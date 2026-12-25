@@ -42,6 +42,8 @@ export class Session {
   #retryTimer = 0;
   #closed = false;
   #match: string | null = null;
+  /** Whether the two people in this match have seen or read anything of each other. */
+  #met = false;
   #previous: { match: string; endedAt: number } | null = null;
   /** Reports the server has not confirmed. Sent again after a reconnect. */
   #reports = new Map<string, ClientMessage & { t: 'report' }>();
@@ -149,8 +151,9 @@ export class Session {
         return;
       }
       case 'chat':
-        if (msg.match === this.#match) this.#events.chat(msg.text);
-        return;
+        if (msg.match !== this.#match) return;
+        this.#met = true;
+        return this.#events.chat(msg.text);
       case 'ended':
         if (msg.match !== this.#match) return;
         this.#endMatch();
@@ -192,6 +195,7 @@ export class Session {
       if (pc !== this.#pc) return;
       if (pc.connectionState === 'connected') {
         clearTimeout(this.#timeout);
+        this.#met = true;
         this.#events.connected();
       }
       if (pc.connectionState === 'failed') this.#fail();
@@ -246,11 +250,13 @@ export class Session {
   }
 
   #endMatch(): void {
-    if (this.#match) this.#previous = { match: this.#match, endedAt: Date.now() };
+    // Someone who left before anything arrived is not "the person before" to anybody.
+    if (this.#match && this.#met) this.#previous = { match: this.#match, endedAt: Date.now() };
     clearTimeout(this.#timeout);
     this.#pc?.close();
     this.#pc = null;
     this.#pendingIce = [];
     this.#match = null;
+    this.#met = false;
   }
 }
