@@ -8,6 +8,11 @@ export interface Person {
   ipHash: string;
 }
 
+export interface Reporter extends Person {
+  /** How long this browser had been known when it reported. New ids are free to make. */
+  knownForMs: number;
+}
+
 export interface ChatLine {
   from: 'reporter' | 'accused';
   text: string;
@@ -18,7 +23,7 @@ export interface Report {
   at: number;
   reason: ReportReason;
   details?: string;
-  reporter: Person;
+  reporter: Reporter;
   accused: Person;
   chat: ChatLine[];
 }
@@ -32,6 +37,13 @@ const AUTO_BAN_MS = DAY;
  * address. It only has to outlast someone clearing their browser and coming straight back.
  */
 const IP_BAN_MS = HOUR;
+
+/** From this age a browser counts as a reporter of its own, not only as its address. */
+const OWN_REPORTER_AFTER_MS = HOUR;
+/** How many of those one address can add, so no single address reaches a ban by itself. */
+const REPORTERS_PER_ADDRESS = 2;
+/** From this age a browser is let past an address ban. */
+export const TRUSTED_AFTER_MS = DAY;
 
 /** Reports and bans, kept in one small JSON file so a self-hoster needs no database. */
 export class Moderation {
@@ -71,22 +83,26 @@ export class Moderation {
   /** Stores a report. Returns true when it is the one that gets the accused banned. */
   report(input: Omit<Report, 'id' | 'at'>, now: number): boolean {
     this.#reports.push({ id: randomUUID(), at: now, ...input });
-    // Count reporters by address, not by device: one person can open many browsers.
-    const reporters = new Set(
-      this.#reports
-        .filter((r) => r.accused.device === input.accused.device && now - r.at < DAY)
-        .map((r) => r.reporter.ipHash),
-    );
     const alreadyBanned = this.bannedUntil({ ...input.accused, ipHash: null }, now) !== null;
-    const ban = reporters.size >= this.#reportsToBan && !alreadyBanned;
+    const ban =
+      this.#countReporters(input.accused.device, now) >= this.#reportsToBan && !alreadyBanned;
     if (ban) this.#ban(input.accused, now, AUTO_BAN_MS);
     this.#save();
     return ban;
   }
 
-  /** Newest first. */
-  reports(): Report[] {
-    return this.#reports.toReversed();
+  /**
+   * Newest first. `reportsAgainst` counts every report kept about the same browser. A high
+   * number without a ban means many people on one network, which needs a human decision.
+   */
+  reports(): (Report & { reportsAgainst: number })[] {
+    const against = new Map<string, number>();
+    for (const { accused } of this.#reports) {
+      against.set(accused.device, (against.get(accused.device) ?? 0) + 1);
+    }
+    return this.#reports
+      .map((r) => ({ ...r, reportsAgainst: against.get(r.accused.device)! }))
+      .toReversed();
   }
 
   /** Bans the person a report was about. Returns them, or null if there is no such report. */
@@ -114,6 +130,26 @@ export class Moderation {
     this.#reports = reports;
     this.#bans = new Map(bans);
     this.#save();
+  }
+
+  /**
+   * Different people who reported this browser in the last day. Mobile networks put many
+   * people behind one address, but one person can also open many browsers, so an address
+   * counts as one, or as two when established browsers on it agree.
+   */
+  #countReporters(device: string, now: number): number {
+    const byAddress = new Map<string, Set<string>>();
+    for (const { at, accused, reporter } of this.#reports) {
+      if (accused.device !== device || now - at >= DAY) continue;
+      const own = byAddress.get(reporter.ipHash) ?? new Set();
+      byAddress.set(reporter.ipHash, own);
+      if (reporter.knownForMs >= OWN_REPORTER_AFTER_MS) own.add(reporter.device);
+    }
+    let count = 0;
+    for (const own of byAddress.values()) {
+      count += Math.min(REPORTERS_PER_ADDRESS, Math.max(1, own.size));
+    }
+    return count;
   }
 
   #ban(who: Person, now: number, ms: number): void {

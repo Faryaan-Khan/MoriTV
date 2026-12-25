@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol.ts';
 import { loadConfig } from '../../server/config.ts';
 import { Hub, type Client } from '../../server/hub.ts';
+import { hashIp, issueToken } from '../../server/identity.ts';
 import { Moderation, REPORT_RETENTION_MS } from '../../server/moderation.ts';
 
 let dir: string;
@@ -159,7 +160,7 @@ describe('reporting', () => {
   it('bans after three different people report, and the ban follows the device', () => {
     const bad = join2();
     const { token } = bad.last('welcome')!;
-    const neighbour = new Person(bad.ip).hello().last('welcome')!;
+    const neighbour = new Person(bad.ip).hello();
     for (let i = 0; i < 3; i++) {
       const now = i * 10_000;
       bad.send({ t: 'next' }, now);
@@ -169,9 +170,9 @@ describe('reporting', () => {
     }
     expect(bad.last('banned')).toBeDefined();
     hub.disconnect(bad.client!, 60_000);
-    const sameNetwork = new Person(bad.ip).hello(neighbour.token, 60_000);
-    expect(sameNetwork.last('banned')).toBeUndefined();
-    hub.disconnect(sameNetwork.client!, 60_000);
+    neighbour.send({ t: 'next' }, 60_000);
+    expect(neighbour.closed).toBe(false);
+    hub.disconnect(neighbour.client!, 60_000);
 
     const elsewhere = new Person('77.7.7.7').hello(token, 60_000);
     expect(elsewhere.last('banned')).toBeDefined();
@@ -185,9 +186,51 @@ describe('reporting', () => {
   it('counts one address once, however many browsers it opens', () => {
     const accused = { device: 'x', ipHash: 'x' };
     for (let i = 0; i < 5; i++) {
-      const reporter = { device: `r${i}`, ipHash: 'same' };
+      const reporter = { device: `r${i}`, ipHash: 'same', knownForMs: 0 };
       expect(moderation.report({ reason: 'spam', reporter, accused, chat: [] }, i)).toBe(false);
     }
+  });
+});
+
+describe('people who share one mobile network', () => {
+  const HOUR = 3_600_000;
+  const accused = { device: 'x', ipHash: 'x' };
+  const from = (device: string, ipHash: string, knownForMs: number) => ({
+    reason: 'sexual' as const,
+    reporter: { device, ipHash, knownForMs },
+    accused,
+    chat: [],
+  });
+
+  it('count as two at most, so a ban always needs a second address', () => {
+    for (const d of ['a', 'b', 'c', 'd']) {
+      expect(moderation.report(from(d, 'carrier', HOUR), 0)).toBe(false);
+    }
+    expect(moderation.reports()[0]!.reportsAgainst).toBe(4);
+    expect(moderation.report(from('e', 'elsewhere', 0), 0)).toBe(true);
+  });
+
+  it('count as one while their browsers are new', () => {
+    for (const d of ['a', 'b', 'c', 'd']) moderation.report(from(d, 'carrier', HOUR - 1), 0);
+    expect(moderation.report(from('e', 'elsewhere', 0), 0)).toBe(false);
+    expect(moderation.report(from('f', 'third', 0), 0)).toBe(true);
+  });
+
+  it('are let past an address ban only after a day', () => {
+    const now = 48 * HOUR;
+    const report = {
+      ...from('a', 'a', 0),
+      accused: { device: 'x', ipHash: hashIp('test', '5.5.5.5') },
+    };
+    moderation.report(report, now);
+    moderation.banFromReport(moderation.reports()[0]!.id, 1, now);
+    const arrive = (issuedAt: number) => {
+      const p = new Person('5.5.5.5').hello(issueToken('test', issuedAt).token, now);
+      hub.disconnect(p.client!, now);
+      return p.last('banned') === undefined;
+    };
+    expect(arrive(now - 24 * HOUR)).toBe(true);
+    expect(arrive(now - 23 * HOUR)).toBe(false);
   });
 });
 
@@ -195,7 +238,7 @@ describe('Moderation storage', () => {
   const accused = { device: 'd', ipHash: 'h' };
   const input = {
     reason: 'spam',
-    reporter: { device: 'r', ipHash: 'r' },
+    reporter: { device: 'r', ipHash: 'r', knownForMs: 0 },
     accused,
     chat: [],
   } as const;
@@ -204,7 +247,10 @@ describe('Moderation storage', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mkdirSync(join(dir, 'moderation.json.tmp')); // A folder in the way makes the write fail.
     for (const r of ['1', '2', '3']) {
-      moderation.report({ ...input, reporter: { device: r, ipHash: r }, chat: [] }, 0);
+      moderation.report(
+        { ...input, reporter: { device: r, ipHash: r, knownForMs: 0 }, chat: [] },
+        0,
+      );
     }
     expect(moderation.bannedUntil(accused, 1)).not.toBeNull();
     expect(log).toHaveBeenCalled();

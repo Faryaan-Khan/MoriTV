@@ -12,10 +12,12 @@ const req = (remoteAddress: string, xff?: string) =>
 
 describe('device tokens', () => {
   it('round-trips, and rejects forgeries', () => {
-    const { device, token } = issueToken('secret');
-    expect(readToken('secret', token)).toBe(device);
+    const { device, token } = issueToken('secret', 5_000);
+    expect(readToken('secret', token)).toEqual(device);
     expect(readToken('other', token)).toBeNull();
-    expect(readToken('secret', `someone-else.${token.split('.')[1]}`)).toBeNull();
+    const [, issuedAt, signature] = token.split('.');
+    expect(readToken('secret', `someone-else.${issuedAt}.${signature}`)).toBeNull();
+    expect(readToken('secret', `${device.id}.1.${signature}`)).toBeNull();
     expect(readToken('secret', undefined)).toBeNull();
   });
 });
