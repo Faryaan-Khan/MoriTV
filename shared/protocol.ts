@@ -48,6 +48,28 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 export const MAX_CHAT_LENGTH = 500;
 export const MAX_DETAILS_LENGTH = 500;
 
+export const MAX_TITLE_LENGTH = 60;
+
+/** `group` is a video room of a few people. `live` is one person broadcasting to many. */
+export type SpaceKind = 'group' | 'live';
+
+/** Someone in a space. The id and name are made up for that visit and say nothing about them. */
+export interface Member {
+  id: string;
+  name: string;
+  place?: Place;
+}
+
+export interface LiveSummary {
+  id: string;
+  title: string;
+  viewers: number;
+  langs: Lang[];
+  place?: Place;
+}
+
+export type SpaceEnd = 'over' | 'left' | 'removed' | 'full' | 'unavailable';
+
 export type Signal =
   | { kind: 'offer' | 'answer'; sdp: string }
   | { kind: 'ice'; candidate: string; sdpMid: string | null; sdpMLineIndex: number | null };
@@ -66,7 +88,20 @@ export type ClientMessage =
   | { t: 'signal'; match: string; signal: Signal }
   | { t: 'chat'; match: string; text: string }
   | { t: 'block'; match: string }
-  | { t: 'report'; match: string; reason: ReportReason; details?: string };
+  | { t: 'report'; match: string; reason: ReportReason; details?: string }
+  | { t: 'group' }
+  | { t: 'live-list' }
+  | { t: 'live-start'; title: string }
+  | { t: 'live-watch'; space: string }
+  | { t: 'space-chat'; space: string; text: string }
+  | { t: 'space-block'; space: string; member: string }
+  | {
+      t: 'space-report';
+      space: string;
+      member: string;
+      reason: ReportReason;
+      details?: string;
+    };
 
 export interface IceServer {
   urls: string | string[];
@@ -93,6 +128,25 @@ export type ServerMessage =
   | { t: 'ended'; match: string }
   | { t: 'reported'; match: string }
   | { t: 'banned'; until: number }
+  | { t: 'live-list'; lives: LiveSummary[] }
+  | {
+      t: 'space';
+      space: string;
+      kind: SpaceKind;
+      role: 'member' | 'host' | 'viewer';
+      title: string;
+      me: Member;
+      /** Whose video to play. Ignore anyone else the media server lets in. */
+      members: Member[];
+      viewers: number;
+      /** Where the media server is, and a pass that works for about a minute. */
+      url: string;
+      token: string;
+    }
+  | { t: 'space-members'; space: string; members: Member[]; viewers: number }
+  | { t: 'space-chat'; space: string; from: Member; text: string }
+  | { t: 'space-reported'; space: string; member: string }
+  | { t: 'space-ended'; space: string; why: SpaceEnd }
   | { t: 'error'; code: ErrorCode };
 
 type Json = Record<string, unknown>;
@@ -124,6 +178,33 @@ function parseSignal(v: unknown): Signal | null {
   return null;
 }
 
+function text(v: unknown, max: number): string | null {
+  return isString(v, max) ? v.trim() || null : null;
+}
+
+function parseReport(v: Json): { reason: ReportReason; details?: string } | null {
+  if (!isOneOf(REPORT_REASONS, v.reason)) return null;
+  const details = text(v.details, MAX_DETAILS_LENGTH);
+  return details ? { reason: v.reason, details } : { reason: v.reason };
+}
+
+function parseSpaceMessage(v: Json): ClientMessage | null {
+  if (!isString(v.space, 64)) return null;
+  const space = v.space;
+  if (v.t === 'live-watch') return { t: 'live-watch', space };
+  if (v.t === 'space-chat') {
+    const line = text(v.text, MAX_CHAT_LENGTH);
+    return line ? { t: 'space-chat', space, text: line } : null;
+  }
+  if (!isString(v.member, 64)) return null;
+  if (v.t === 'space-block') return { t: 'space-block', space, member: v.member };
+  if (v.t === 'space-report') {
+    const report = parseReport(v);
+    return report ? { t: 'space-report', space, member: v.member, ...report } : null;
+  }
+  return null;
+}
+
 /** Checks an untrusted frame. Returns null for anything that is not exactly a ClientMessage. */
 export function parseClientMessage(raw: string): ClientMessage | null {
   let v: unknown;
@@ -134,7 +215,13 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
   if (!isObject(v)) return null;
 
-  if (v.t === 'next' || v.t === 'stop') return { t: v.t };
+  if (v.t === 'next' || v.t === 'stop' || v.t === 'group' || v.t === 'live-list') {
+    return { t: v.t };
+  }
+  if (v.t === 'live-start') {
+    const title = text(v.title, MAX_TITLE_LENGTH);
+    return title ? { t: 'live-start', title } : null;
+  }
 
   if (v.t === 'hello') {
     if (v.adult !== true || !isObject(v.profile)) return null;
@@ -148,6 +235,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       : { t: 'hello', adult: true, profile };
   }
 
+  if (v.space !== undefined) return parseSpaceMessage(v);
   if (!isString(v.match, 64)) return null;
   const match = v.match;
   switch (v.t) {
@@ -156,17 +244,15 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return signal && { t: 'signal', match, signal };
     }
     case 'chat': {
-      if (!isString(v.text, MAX_CHAT_LENGTH)) return null;
-      const text = v.text.trim();
-      return text ? { t: 'chat', match, text } : null;
+      const line = text(v.text, MAX_CHAT_LENGTH);
+      return line ? { t: 'chat', match, text: line } : null;
     }
     case 'block':
       return { t: 'block', match };
-    case 'report':
-      if (!isOneOf(REPORT_REASONS, v.reason)) return null;
-      return isString(v.details, MAX_DETAILS_LENGTH) && v.details.trim()
-        ? { t: 'report', match, reason: v.reason, details: v.details.trim() }
-        : { t: 'report', match, reason: v.reason };
+    case 'report': {
+      const report = parseReport(v);
+      return report ? { t: 'report', match, ...report } : null;
+    }
     default:
       return null;
   }

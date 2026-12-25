@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CHAT_LENGTH, parseClientMessage } from '../../shared/protocol.ts';
+import { MAX_CHAT_LENGTH, MAX_TITLE_LENGTH, parseClientMessage } from '../../shared/protocol.ts';
 
 const parse = (v: unknown) => parseClientMessage(JSON.stringify(v));
 const profile = { langs: ['mfe'], interests: ['music'] };
@@ -21,10 +21,26 @@ describe('parseClientMessage', () => {
     ['long chat', { t: 'chat', match: 'm', text: 'a'.repeat(MAX_CHAT_LENGTH + 1) }],
     ['unknown report reason', { t: 'report', match: 'm', reason: 'bored' }],
     ['huge sdp', { t: 'signal', match: 'm', signal: { kind: 'offer', sdp: 'a'.repeat(40_000) } }],
+    ['a broadcast without a title', { t: 'live-start', title: ' ' }],
+    ['a long title', { t: 'live-start', title: 'a'.repeat(MAX_TITLE_LENGTH + 1) }],
+    ['watching nothing', { t: 'live-watch' }],
+    ['empty room chat', { t: 'space-chat', space: 's', text: ' ' }],
+    ['a room report about nobody', { t: 'space-report', space: 's', reason: 'spam' }],
+    ['a room report without a reason', { t: 'space-report', space: 's', member: 'm' }],
+    ['a room block about nobody', { t: 'space-block', space: 's' }],
+    ['a one-to-one message aimed at a room', { t: 'chat', space: 's', text: 'hi' }],
     ['an array', []],
     ['null', null],
   ])('rejects %s', (_, value) => {
     expect(parse(value)).toBeNull();
+  });
+
+  it('accepts room and broadcast messages, trimmed', () => {
+    expect(parse({ t: 'group', extra: 1 })).toEqual({ t: 'group' });
+    expect(parse({ t: 'live-start', title: ' Sega ' })).toEqual({ t: 'live-start', title: 'Sega' });
+    expect(
+      parse({ t: 'space-report', space: 's', member: 'm', reason: 'hate', details: ' x ' }),
+    ).toEqual({ t: 'space-report', space: 's', member: 'm', reason: 'hate', details: 'x' });
   });
 
   it('rejects text that is not JSON', () => {

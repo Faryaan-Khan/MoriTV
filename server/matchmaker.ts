@@ -55,6 +55,10 @@ export class Matchmaker<T extends Candidate> {
     }
   }
 
+  blocked(a: string, b: string): boolean {
+    return this.#blocked.has(pairKey(a, b));
+  }
+
   /** Removes and returns every pair that can be made right now. */
   match(now: number): [T, T][] {
     for (const [key, at] of this.#recent) if (now - at > RECENT_MS) this.#recent.delete(key);

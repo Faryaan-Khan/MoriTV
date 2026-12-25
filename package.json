@@ -28,6 +28,8 @@
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",
     "@tensorflow/tfjs": "^4.22.0",
     "@tensorflow/tfjs-backend-wasm": "^4.22.0",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.21.0",
     "nsfwjs": "^4.3.0",
     "ws": "^8.23.4"
   },
