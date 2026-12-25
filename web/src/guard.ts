@@ -12,8 +12,16 @@ export type Classify = (frame: ImageData) => Promise<Prediction[]>;
 
 const EXPLICIT_CLASSES = ['Porn', 'Hentai'];
 const EXPLICIT_THRESHOLD = 0.5;
-const CHECK_EVERY_MS = 1_500;
+/** A check that takes longer than this counts as failed. */
+const CHECK_TIMEOUT_MS = 3_000;
+/** Clean checks in a row before a video is shown, depending on what was known before. */
+const CLEAN_CHECKS_NEEDED = { waiting: 2, unknown: 2, explicit: 3 };
 const MODEL_INPUT_PX = 224;
+
+export type Verdict = 'clean' | 'explicit' | 'unknown';
+
+/** Look often at first, when someone is most likely to show something harmless and switch. */
+const pauseAfter = (checks: number) => (checks < 2 ? 400 : checks < 18 ? 600 : 1_500);
 
 export function isExplicit(predictions: Prediction[]): boolean {
   const score = predictions
@@ -22,59 +30,90 @@ export function isExplicit(predictions: Prediction[]): boolean {
   return score >= EXPLICIT_THRESHOLD;
 }
 
-type Reply = { ready?: boolean; predictions?: Prediction[]; error?: string };
+type Reply = { id: number; predictions?: Prediction[]; error?: string };
 
 /** The model is a few megabytes, so it is only fetched once someone starts a chat. */
-export async function loadClassifier(): Promise<Classify> {
+export function loadClassifier(): Promise<Classify> {
   const worker = new Worker(new URL('./guard.worker.ts', import.meta.url), { type: 'module' });
-  const reply = () =>
-    new Promise<Reply>((resolve, reject) => {
-      worker.onmessage = (e: MessageEvent<Reply>) =>
-        e.data.error ? reject(new Error(e.data.error)) : resolve(e.data);
-      worker.onerror = () => reject(new Error('The video check could not start'));
-    });
-  await reply();
+  const waiting = new Map<number, { resolve(p: Prediction[]): void; reject(err: Error): void }>();
+  let lastId = 0;
 
-  // One frame at a time, so each answer belongs to the frame just sent.
-  let last: Promise<unknown> = Promise.resolve();
-  return (frame) => {
-    const result = last
-      .catch(() => undefined)
-      .then(async () => {
-        const answer = reply();
-        worker.postMessage(frame, [frame.data.buffer]);
-        return (await answer).predictions ?? [];
-      });
-    last = result;
-    return result;
+  const ask = (frame?: ImageData) =>
+    new Promise<Prediction[]>((resolve, reject) => {
+      waiting.set(++lastId, { resolve, reject });
+      worker.postMessage({ id: lastId, frame }, frame ? [frame.data.buffer] : []);
+    });
+  worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+    const answer = waiting.get(data.id);
+    waiting.delete(data.id);
+    if (data.error) answer?.reject(new Error(data.error));
+    else answer?.resolve(data.predictions ?? []);
   };
+  worker.onerror = () => {
+    for (const answer of waiting.values()) answer.reject(new Error('The video check crashed'));
+    waiting.clear();
+  };
+  // An empty question is answered as soon as the model is ready.
+  return ask().then(() => ask);
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The video check took too long')), ms);
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 }
 
 /** Checks a video now and then until stopped. Returns the function that stops it. */
 export function watch(
   grab: () => ImageData | null,
   classify: Classify,
-  onVerdict: (explicit: boolean) => void,
+  onVerdict: (verdict: Verdict) => void,
 ): () => void {
   let stopped = false;
+  let checks = 0;
   let timer: ReturnType<typeof setTimeout>;
   const check = async () => {
     const frame = grab();
     if (frame) {
+      let verdict: Verdict = 'unknown';
       try {
-        const explicit = isExplicit(await classify(frame));
-        if (!stopped) onVerdict(explicit);
+        verdict = isExplicit(await withTimeout(classify(frame), CHECK_TIMEOUT_MS))
+          ? 'explicit'
+          : 'clean';
       } catch (err) {
-        // Say nothing: without a verdict the video simply stays as it is.
         console.warn('Video check failed', err);
       }
+      if (stopped) return;
+      onVerdict(verdict);
     }
-    if (!stopped) timer = setTimeout(() => void check(), frame ? CHECK_EVERY_MS : 200);
+    timer = setTimeout(() => void check(), frame ? pauseAfter(++checks) : 200);
   };
   void check();
   return () => {
     stopped = true;
     clearTimeout(timer);
+  };
+}
+
+/**
+ * Turns single verdicts into what to show, calling `onChange` only when that changes. So
+ * someone who chooses to look anyway is not asked again until something new happens.
+ */
+export function createJudge(onChange: (state: 'clear' | 'explicit' | 'unknown') => void) {
+  let state: 'waiting' | 'clear' | 'explicit' | 'unknown' = 'waiting';
+  let clean = 0;
+  return (verdict: Verdict) => {
+    if (verdict === 'clean') {
+      if (state === 'clear' || ++clean < CLEAN_CHECKS_NEEDED[state]) return;
+      state = 'clear';
+    } else {
+      clean = 0;
+      if (verdict === state) return;
+      state = verdict;
+    }
+    clean = 0;
+    onChange(state);
   };
 }
 

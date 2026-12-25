@@ -1,6 +1,4 @@
-import { frameGrabber, loadClassifier, watch, type Classify } from './guard.ts';
-
-const CLEAN_CHECKS_AFTER_FLAG = 3;
+import { createJudge, frameGrabber, loadClassifier, watch, type Classify } from './guard.ts';
 
 let classifier: Promise<Classify | null> | null = null;
 
@@ -21,8 +19,8 @@ export interface Veil {
 }
 
 /**
- * Keeps one person's video blurred until it is known to be fine, and blurs it again if it
- * turns explicit. `button` lies over the video and lets the viewer look anyway.
+ * Keeps one person's video blurred until it seems fine, and blurs it again if it turns explicit or
+ * can no longer be checked. `button` lies over the video and lets the viewer look anyway.
  */
 export function createVeil(
   video: HTMLVideoElement,
@@ -55,21 +53,12 @@ export function createVeil(
     const classify = await prepareVideoCheck();
     if (cancelled || !classify) return;
 
-    let flagged = false;
-    let clean = 0;
-    stop = watch(grab, classify, (explicit) => {
-      if (explicit) {
-        clean = 0;
-        // Someone who chose to look anyway is not asked again until the picture changes.
-        if (flagged) return;
-        flagged = true;
-        return cover('explicit');
-      }
-      // One clean frame is not enough to trust someone who has just been flagged.
-      if (flagged && ++clean < CLEAN_CHECKS_AFTER_FLAG) return;
-      flagged = false;
-      uncover();
+    const judge = createJudge((state) => {
+      if (state === 'clear') uncover();
+      // If the check stops working, nobody is vouching for this video any more.
+      else cover(state === 'explicit' ? 'explicit' : 'reveal');
     });
+    stop = watch(grab, classify, judge);
   }
 
   return {
