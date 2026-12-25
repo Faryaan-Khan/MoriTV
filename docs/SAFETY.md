@@ -24,12 +24,12 @@ Omegle closed in 2023 after years of abuse, including of children. Anyone runnin
 
 ## What is kept
 
-| Data            | Where                                                                                                                      | How long                                    |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| Video and sound | Never reaches the MoriTV server. A TURN server relays it encrypted.                                                        | Not kept                                    |
-| Date of birth   | Never sent. A failed check keeps the date the person turns 18, in their browser.                                           | Until then                                  |
-| Messages        | Server memory, the first 50 and last 150 of a chat                                                                         | Ten minutes after the chat, unless reported |
-| Reports         | `moderation.json`: reason, note, those messages, and for each person a random device id and a keyed hash of the IP address | 90 days                                     |
+| Data            | Where                                                                                                                                                                          | How long                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| Video and sound | Never reaches the MoriTV server. A TURN server relays it encrypted.                                                                                                            | Not kept                                    |
+| Date of birth   | Never sent. A failed check keeps the date the person turns 18, in their browser.                                                                                               | Until then                                  |
+| Messages        | Server memory, the first 50 and last 150 of a chat                                                                                                                             | Ten minutes after the chat, unless reported |
+| Reports         | `moderation.json`: reason, note, those messages (left out when one address sends very many reports), and for each person a random device id and a keyed hash of the IP address | 90 days                                     |
 
 Your web server or hosting company may keep its own logs.
 

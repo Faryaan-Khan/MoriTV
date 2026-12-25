@@ -26,6 +26,8 @@ export interface Report {
   reporter: Reporter;
   accused: Person;
   chat: ChatLine[];
+  /** The address had sent too many reports for this chat to be stored. */
+  chatDropped?: true;
 }
 
 const HOUR = 3_600_000;
@@ -38,8 +40,15 @@ const AUTO_BAN_MS = DAY;
  */
 const IP_BAN_MS = HOUR;
 
-/** Far more than one mobile network needs, and a limit on what a script can write to disk. */
-const REPORTS_PER_ADDRESS_PER_HOUR = 60;
+/**
+ * Many strangers share one mobile address, so a flood from it must not keep others there from
+ * reporting. Each browser has its own limit. A busy address first loses only the chat text,
+ * which takes the most space, and is refused only at a number no real network reaches.
+ */
+const REPORTS_PER_BROWSER_PER_HOUR = 20;
+const REPORTS_PER_ADDRESS_PER_HOUR = 1000;
+const CHATS_PER_ADDRESS_PER_HOUR = 60;
+const CHATS_PER_ADDRESS_PER_DAY = 200;
 const CHAT_CHARS_STORED = 20_000;
 
 /** Shortens the longest messages, never dropping a line, until the chat fits. */
@@ -95,14 +104,28 @@ export class Moderation {
   }
 
   /**
-   * Stores a report and says whether it got the accused banned, or 'full' if this address
-   * has sent so many that they can only be noise.
+   * Stores a report and says whether it got the accused banned, or 'full' if this browser or
+   * address has sent so many that they can only be noise.
    */
   report(input: Omit<Report, 'id' | 'at'>, now: number): 'stored' | 'banned' | 'full' {
-    const { ipHash } = input.reporter;
-    const recent = this.#reports.filter((r) => r.reporter.ipHash === ipHash && now - r.at < HOUR);
-    if (recent.length >= REPORTS_PER_ADDRESS_PER_HOUR) return 'full';
-    this.#reports.push({ id: randomUUID(), at: now, ...input, chat: trimChat(input.chat) });
+    const { device, ipHash } = input.reporter;
+    const today = this.#reports.filter((r) => r.reporter.ipHash === ipHash && now - r.at < DAY);
+    const lastHour = today.filter((r) => now - r.at < HOUR);
+    const own = lastHour.filter((r) => r.reporter.device === device);
+    if (
+      own.length >= REPORTS_PER_BROWSER_PER_HOUR ||
+      lastHour.length >= REPORTS_PER_ADDRESS_PER_HOUR
+    ) {
+      return 'full';
+    }
+    const keepChat =
+      lastHour.length < CHATS_PER_ADDRESS_PER_HOUR && today.length < CHATS_PER_ADDRESS_PER_DAY;
+    this.#reports.push({
+      id: randomUUID(),
+      at: now,
+      ...input,
+      ...(keepChat ? { chat: trimChat(input.chat) } : { chat: [], chatDropped: true }),
+    });
     const alreadyBanned = this.bannedUntil({ ...input.accused, ipHash: null }, now) !== null;
     const ban =
       this.#countReporters(input.accused.device, now) >= this.#reportsToBan && !alreadyBanned;

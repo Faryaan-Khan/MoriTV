@@ -290,19 +290,37 @@ describe('Moderation storage', () => {
     chat: [],
   } as const;
 
-  it('stops one address from flooding it, and shortens long chats without losing lines', () => {
+  it('shortens long chats without losing lines', () => {
     const chat = Array.from({ length: 200 }, () => ({
       from: 'accused' as const,
       text: 'x'.repeat(500),
     }));
-    for (let i = 0; i < 60; i++) {
-      expect(moderation.report({ ...input, chat }, 0)).not.toBe('full');
-    }
-    expect(moderation.report({ ...input, chat }, 1)).toBe('full');
-    expect(moderation.report({ ...input, chat }, 3_600_000)).toBe('stored');
+    moderation.report({ ...input, chat }, 0);
     const stored = moderation.reports()[0]!.chat;
     expect(stored).toHaveLength(200);
     expect(stored.reduce((n, l) => n + l.text.length, 0)).toBeLessThan(21_000);
+  });
+
+  it('limits a flood without silencing others on the same address', () => {
+    const chat = [{ from: 'accused' as const, text: 'hey' }];
+    const send = (device: string, ipHash = 'shared', at = 0) =>
+      moderation.report({ ...input, chat, reporter: { device, ipHash, knownForMs: 0 } }, at);
+
+    for (let i = 0; i < 20; i++) expect(send('flooder')).not.toBe('full');
+    expect(send('flooder')).toBe('full');
+    expect(send('flooder', 'shared', 3_600_000)).not.toBe('full');
+
+    for (let i = 0; i < 60; i++) send(`fake${i}`);
+    expect(send('victim')).not.toBe('full');
+    expect(moderation.reports().find((r) => r.reporter.device === 'victim')).toMatchObject({
+      chat: [],
+      chatDropped: true,
+    });
+    send('elsewhere', 'other');
+    expect(moderation.reports().find((r) => r.reporter.device === 'elsewhere')!.chat).toEqual(chat);
+
+    for (let i = 0; i < 1000; i++) send(`more${i}`);
+    expect(send('too late')).toBe('full');
   });
 
   it('still bans when the disk refuses the file', () => {
