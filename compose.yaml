@@ -1,4 +1,5 @@
 # The whole service on one machine: MoriTV, HTTPS (Caddy) and TURN (coturn).
+# COMPOSE_PROFILES=rooms in .env adds a video server (LiveKit) for group rooms and broadcasts.
 services:
   moritv:
     image: ghcr.io/faryaan-khan/moritv:latest
@@ -11,15 +12,26 @@ services:
       TURN_URLS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
       TURN_SECRET: ${TURN_SECRET:?set TURN_SECRET in .env}
       RELAY_ONLY: ${RELAY_ONLY:-true}
+      MAX_CONNECTIONS_PER_IP: ${MAX_CONNECTIONS_PER_IP:-50}
+      # Empty, and so off, unless the rooms profile is on.
+      LIVEKIT_URL: ${COMPOSE_PROFILES:+wss://${DOMAIN}/livekit}
+      LIVEKIT_API_URL: http://livekit:7880
+      LIVEKIT_API_KEY: moritv
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      MAX_GROUP_ROOMS: ${MAX_GROUP_ROOMS:-4}
+      MAX_BROADCASTS: ${MAX_BROADCASTS:-1}
+      MAX_VIEWERS: ${MAX_VIEWERS:-100}
     volumes:
       - moritv-data:/data
 
   caddy:
     image: caddy:2
     restart: unless-stopped
-    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN in .env} --to moritv:3000
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
     ports: ['80:80', '443:443']
     volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
 
   coturn:
@@ -54,6 +66,23 @@ services:
       - --denied-peer-ip=::1
       - --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
       - --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    profiles: [rooms]
+    restart: unless-stopped
+    ports: ['7881:7881', '7882:7882/udp']
+    environment:
+      LIVEKIT_KEYS: 'moritv: ${LIVEKIT_API_SECRET:-}'
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          node_ip: ${PUBLIC_IP}
+        room:
+          # Only MoriTV opens rooms, which is part of how it keeps banned people out.
+          auto_create: false
 
 volumes:
   moritv-data:
