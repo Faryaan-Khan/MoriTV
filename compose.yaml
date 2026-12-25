@@ -30,10 +30,18 @@ services:
       - --use-auth-secret
       - --static-auth-secret=${TURN_SECRET}
       - --realm=${DOMAIN}
-      - --external-ip=${PUBLIC_IP:?set PUBLIC_IP in .env}
+      # Behind NAT, coturn has to know both addresses, or it refuses its own relayed calls.
+      - --external-ip=${PUBLIC_IP:?set PUBLIC_IP in .env}/${PRIVATE_IP:-${PUBLIC_IP}}
+      - --listening-ip=${PRIVATE_IP:-${PUBLIC_IP}}
+      - --relay-ip=${PRIVATE_IP:-${PUBLIC_IP}}
       - --min-port=49160
-      - --max-port=49360
+      - --max-port=50159
+      # One call uses four relay ports, two for each person. This leaves room for fast skipping
+      # and stops one visitor from taking them all.
+      - --user-quota=24
+      - --total-quota=1000
       - --no-tls
+      - --no-tcp-relay
       - --no-multicast-peers
       # Never relay into private networks.
       - --denied-peer-ip=0.0.0.0-0.255.255.255

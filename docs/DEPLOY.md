@@ -15,7 +15,37 @@ docker compose up -d
 
 Video goes through your TURN server, so that strangers never learn each other's IP address. That uses your bandwidth: roughly 1 to 2 GB for an hour-long call. Set `RELAY_ONLY=false` to let browsers connect directly when they can.
 
-Open these ports: 80 and 443 (TCP), 3478 (TCP and UDP), 49160 to 49360 (UDP).
+Open these ports: 80 and 443 (TCP), 3478 (TCP and UDP), 49160 to 50159 (UDP). A call uses four ports in the last range, so there is room for about 250 calls at once.
+
+If your provider gives the machine a private address and translates the public one, as Oracle Cloud, AWS and Google Cloud do, set `PRIVATE_IP` as well. Without it, every relayed call fails.
+
+Point the domain at the machine with an A record only. Docker hides the address of visitors who arrive over IPv6, so a ban on one of them would reach all of them.
+
+For a free server near Mauritius, follow the [Oracle Cloud guide](ORACLE.md).
+
+### Update
+
+```sh
+git pull && docker compose pull && docker compose up -d
+```
+
+### Back up and restore
+
+Reports and bans are one small file. Run this on your own computer, so that the copy survives if the server does not:
+
+```sh
+ssh you@your.server 'cd MoriTV && docker compose exec -T moritv cat /data/moderation.json' > moderation.json
+```
+
+The file does not exist until the first report. Keep a copy of `.env` too: without the same `SECRET`, the bans in the backup no longer match anyone. Both files are private, and the server deletes reports after 90 days, so do not keep old copies for longer.
+
+To restore, copy the file to the server and run this in the `MoriTV` folder:
+
+```sh
+docker compose stop moritv
+docker compose run --rm -T --no-deps moritv sh -c 'cat > /data/moderation.json' < moderation.json
+docker compose up -d
+```
 
 ## Without TURN
 
