@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="mfe">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <title>MoriTV</title>
+    <meta
+      name="description"
+      content="Meet someone new in Mauritius, face to face. Free, open source, 18+."
+    />
+    <meta name="theme-color" content="#0d1033" />
+    <meta property="og:title" content="MoriTV" />
+    <meta
+      property="og:description"
+      content="Random video chat for Mauritius. Free, open source, 18+."
+    />
+    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-512.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/"><img src="/logo.svg" alt="" width="40" height="40" />MoriTV</a>
+      <span class="online" hidden><b id="online">0</b> <span data-t="online"></span></span>
+      <select id="ui-lang" aria-label="Langaz / Langue / Language">
+        <option value="mfe">Kreol</option>
+        <option value="fr">Français</option>
+        <option value="en">English</option>
+      </select>
+    </header>
+
+    <main id="lobby">
+      <section class="hero">
+        <h1 data-t="headline"></h1>
+        <p data-t="intro"></p>
+      </section>
+
+      <form id="join">
+        <fieldset>
+          <legend data-t="langs"></legend>
+          <div id="langs" class="chips"></div>
+        </fieldset>
+        <fieldset>
+          <legend data-t="interests"></legend>
+          <div id="interests" class="chips"></div>
+        </fieldset>
+        <label class="field">
+          <span data-t="place"></span>
+          <select id="place"></select>
+          <small data-t="placeHint"></small>
+        </label>
+        <label class="field">
+          <span data-t="birthday"></span>
+          <input id="birthday" type="date" required min="1900-01-01" autocomplete="bday" />
+          <small data-t="birthdayHint"></small>
+        </label>
+        <label class="check">
+          <input id="agree" type="checkbox" required />
+          <span data-t="agree"></span>
+        </label>
+        <p id="join-error" class="error" role="alert"></p>
+        <button class="primary" type="submit" data-t="start"></button>
+      </form>
+    </main>
+
+    <main id="room" hidden>
+      <div class="stage">
+        <div class="screen stranger">
+          <video id="remote" autoplay playsinline></video>
+          <div id="testcard" class="testcard"><i></i><i></i><i></i><i></i></div>
+          <p id="status" role="status"></p>
+          <button id="reveal" type="button" hidden data-t="reveal"></button>
+          <span id="tag" class="tag" hidden></span>
+        </div>
+        <div class="screen me">
+          <video id="local" autoplay playsinline muted></video>
+          <span class="tag" data-t="you"></span>
+          <div class="devices">
+            <button id="mic" type="button" aria-pressed="true" data-t="mic"></button>
+            <button id="cam" type="button" aria-pressed="true" data-t="cam"></button>
+          </div>
+        </div>
+      </div>
+
+      <section class="chat">
+        <ol id="log" aria-live="polite"></ol>
+        <form id="chat-form">
+          <input id="chat-text" maxlength="500" autocomplete="off" enterkeyhint="send" />
+          <button type="submit" data-t="send"></button>
+        </form>
+      </section>
+
+      <nav class="controls">
+        <button id="stop" type="button" data-t="stop"></button>
+        <button id="report" type="button" disabled data-t="report"></button>
+        <button id="next" class="primary" type="button">
+          <span data-t="next"></span> <kbd>Esc</kbd>
+        </button>
+      </nav>
+    </main>
+
+    <footer>
+      <button class="link" type="button" data-open="rules" data-t="rulesLink"></button>
+      <button class="link" type="button" data-open="help" data-t="helpLink"></button>
+      <a
+        href="https://github.com/Faryaan-Khan/MoriTV"
+        target="_blank"
+        rel="noopener"
+        data-t="source"
+      ></a>
+    </footer>
+
+    <dialog id="report-dialog">
+      <form method="dialog">
+        <h2 data-t="reportTitle"></h2>
+        <div id="reasons" class="reasons"></div>
+        <label class="field">
+          <span data-t="details"></span>
+          <textarea id="details" maxlength="500" rows="2"></textarea>
+        </label>
+        <small data-t="reportHint"></small>
+        <div class="actions">
+          <button value="cancel" formnovalidate data-t="cancel"></button>
+          <button value="block" formnovalidate data-t="blockOnly"></button>
+          <button class="danger" value="report" data-t="sendReport"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="rules">
+      <form method="dialog">
+        <h2 data-t="rulesTitle"></h2>
+        <ul id="rules-list"></ul>
+        <div class="actions"><button data-t="close"></button></div>
+      </form>
+    </dialog>
+
+    <dialog id="help">
+      <form method="dialog">
+        <h2 data-t="helpTitle"></h2>
+        <p data-t="helpIntro"></p>
+        <dl>
+          <dt><a href="tel:999">999</a> / <a href="tel:112">112</a></dt>
+          <dd data-t="police"></dd>
+          <dt><a href="tel:113">113</a></dt>
+          <dd data-t="child"></dd>
+          <dt><a href="tel:139">139</a></dt>
+          <dd data-t="violence"></dd>
+          <dt>
+            <a href="tel:86999">86999</a> /
+            <a href="https://cyber86999.govmu.org/cyber86999/" target="_blank" rel="noopener"
+              >Cyber@86999</a
+            >
+          </dt>
+          <dd data-t="cyber"></dd>
+        </dl>
+        <div class="actions"><button data-t="close"></button></div>
+      </form>
+    </dialog>
+
+    <noscript>MoriTV needs JavaScript.</noscript>
+  </body>
+</html>
