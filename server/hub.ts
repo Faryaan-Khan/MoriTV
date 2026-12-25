@@ -59,6 +59,7 @@ interface Match {
   id: string;
   sides: [Side, Side];
   chat: { from: Side; text: string }[];
+  startedAt: number;
   endedAt: number | null;
 }
 
@@ -204,6 +205,7 @@ export class Hub {
             ...(msg.details ? { details: msg.details } : {}),
             reporter: { device: me.device, ipHash: me.ipHash, knownForMs: me.knownForMs },
             accused: { device: them.device, ipHash: them.ipHash },
+            lastedMs: (match.endedAt ?? now) - match.startedAt,
             chat: match.chat.map((l) => ({
               from: l.from === me ? 'reporter' : 'accused',
               text: l.text,
@@ -251,6 +253,7 @@ export class Hub {
         id: randomUUID(),
         sides: [side(pair[0]), side(pair[1])],
         chat: [],
+        startedAt: now,
         endedAt: null,
       };
       this.#matches.set(match.id, match);

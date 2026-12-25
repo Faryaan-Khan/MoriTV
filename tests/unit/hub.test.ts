@@ -209,7 +209,9 @@ describe('reporting', () => {
     const accused = { device: 'x', ipHash: 'x' };
     for (let i = 0; i < 5; i++) {
       const reporter = { device: `r${i}`, ipHash: 'same', knownForMs: 0 };
-      expect(moderation.report({ reason: 'spam', reporter, accused, chat: [] }, i)).toBe('stored');
+      expect(
+        moderation.report({ reason: 'spam', reporter, accused, lastedMs: 0, chat: [] }, i),
+      ).toBe('stored');
     }
   });
 });
@@ -221,6 +223,7 @@ describe('people who share one mobile network', () => {
     reason: 'sexual' as const,
     reporter: { device, ipHash, knownForMs },
     accused,
+    lastedMs: 60_000,
     chat: [],
   });
 
@@ -287,6 +290,7 @@ describe('Moderation storage', () => {
     reason: 'spam',
     reporter: { device: 'r', ipHash: 'r', knownForMs: 0 },
     accused,
+    lastedMs: 60_000,
     chat: [],
   } as const;
 
@@ -301,26 +305,41 @@ describe('Moderation storage', () => {
     expect(stored.reduce((n, l) => n + l.text.length, 0)).toBeLessThan(21_000);
   });
 
-  it('limits a flood without silencing others on the same address', () => {
+  it('limits one browser, and only for an hour', () => {
+    const send = (at: number) => moderation.report({ ...input, chat: [] }, at);
+    for (let i = 0; i < 20; i++) expect(send(0)).not.toBe('full');
+    expect(send(1)).toBe('full');
+    expect(send(3_600_000)).not.toBe('full');
+  });
+
+  it('keeps real reports through a flood from the same address', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const chat = [{ from: 'accused' as const, text: 'hey' }];
-    const send = (device: string, ipHash = 'shared', at = 0) =>
-      moderation.report({ ...input, chat, reporter: { device, ipHash, knownForMs: 0 } }, at);
+    const send = (device: string, accusedIp: string, lastedMs: number) =>
+      moderation.report(
+        {
+          ...input,
+          chat,
+          lastedMs,
+          reporter: { device, ipHash: 'carrier', knownForMs: 0 },
+          accused: { device: `about ${device}`, ipHash: accusedIp },
+        },
+        0,
+      );
+    const find = (device: string) => moderation.reports().find((r) => r.reporter.device === device);
+    const flood = (name: string) => {
+      for (let i = 0; i < 600; i++) send(`${name}${i}`, 'carrier', 100);
+    };
 
-    for (let i = 0; i < 20; i++) expect(send('flooder')).not.toBe('full');
-    expect(send('flooder')).toBe('full');
-    expect(send('flooder', 'shared', 3_600_000)).not.toBe('full');
-
-    for (let i = 0; i < 60; i++) send(`fake${i}`);
-    expect(send('victim')).not.toBe('full');
-    expect(moderation.reports().find((r) => r.reporter.device === 'victim')).toMatchObject({
-      chat: [],
-      chatDropped: true,
-    });
-    send('elsewhere', 'other');
-    expect(moderation.reports().find((r) => r.reporter.device === 'elsewhere')!.chat).toEqual(chat);
-
-    for (let i = 0; i < 1000; i++) send(`more${i}`);
-    expect(send('too late')).toBe('full');
+    flood('a');
+    expect(send('victim', 'elsewhere', 30_000)).toBe('stored');
+    expect(send('neighbour', 'carrier', 30_000)).toBe('stored');
+    flood('b');
+    expect(find('victim')!.chat).toEqual(chat);
+    expect(find('neighbour')).toMatchObject({ chat: [], chatDropped: true });
+    expect(moderation.reports()).toHaveLength(501);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it('still bans when the disk refuses the file', () => {

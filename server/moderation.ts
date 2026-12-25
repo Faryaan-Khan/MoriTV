@@ -25,8 +25,10 @@ export interface Report {
   details?: string;
   reporter: Reporter;
   accused: Person;
+  /** How long the two were together. */
+  lastedMs: number;
   chat: ChatLine[];
-  /** The address had sent too many reports for this chat to be stored. */
+  /** Too many reports between these two addresses for this chat to be stored. */
   chatDropped?: true;
 }
 
@@ -40,15 +42,18 @@ const AUTO_BAN_MS = DAY;
  */
 const IP_BAN_MS = HOUR;
 
-/**
- * Many strangers share one mobile address, so a flood from it must not keep others there from
- * reporting. Each browser has its own limit. A busy address first loses only the chat text,
- * which takes the most space, and is refused only at a number no real network reaches.
- */
 const REPORTS_PER_BROWSER_PER_HOUR = 20;
-const REPORTS_PER_ADDRESS_PER_HOUR = 1000;
-const CHATS_PER_ADDRESS_PER_HOUR = 60;
-const CHATS_PER_ADDRESS_PER_DAY = 200;
+/**
+ * Browsers are free to make, so a flood is also limited by address. The limits are for one
+ * address reporting another: many strangers share a mobile address, and a flood between
+ * someone's own browsers must not cost the others their reports. Past the first two limits
+ * the chat text is left out, and past the last one a new report replaces an older one.
+ */
+const CHATS_PER_PAIR_PER_HOUR = 60;
+const CHATS_PER_PAIR_PER_DAY = 200;
+const REPORTS_PER_PAIR_PER_DAY = 500;
+/** Scripts report at once. Real people take longer, so theirs are replaced last. */
+const HASTY_MS = 5_000;
 const CHAT_CHARS_STORED = 20_000;
 
 /** Shortens the longest messages, never dropping a line, until the chat fits. */
@@ -75,6 +80,7 @@ export class Moderation {
   #reports: Report[] = [];
   /** `device:<id>` or `ip:<hash>` to the time the ban ends. */
   #bans = new Map<string, number>();
+  #warnedAt = -Infinity;
 
   constructor(dataDir: string, reportsToBan: number, now = Date.now()) {
     mkdirSync(dataDir, { recursive: true });
@@ -104,22 +110,22 @@ export class Moderation {
   }
 
   /**
-   * Stores a report and says whether it got the accused banned, or 'full' if this browser or
-   * address has sent so many that they can only be noise.
+   * Stores a report and says whether it got the accused banned, or 'full' if this browser has
+   * sent so many that they can only be noise.
    */
   report(input: Omit<Report, 'id' | 'at'>, now: number): 'stored' | 'banned' | 'full' {
-    const { device, ipHash } = input.reporter;
-    const today = this.#reports.filter((r) => r.reporter.ipHash === ipHash && now - r.at < DAY);
-    const lastHour = today.filter((r) => now - r.at < HOUR);
-    const own = lastHour.filter((r) => r.reporter.device === device);
-    if (
-      own.length >= REPORTS_PER_BROWSER_PER_HOUR ||
-      lastHour.length >= REPORTS_PER_ADDRESS_PER_HOUR
-    ) {
-      return 'full';
-    }
+    const { reporter, accused } = input;
+    const today = this.#reports.filter((r) => now - r.at < DAY);
+    const own = today.filter((r) => r.reporter.device === reporter.device && now - r.at < HOUR);
+    if (own.length >= REPORTS_PER_BROWSER_PER_HOUR) return 'full';
+
+    const pair = today.filter(
+      (r) => r.reporter.ipHash === reporter.ipHash && r.accused.ipHash === accused.ipHash,
+    );
     const keepChat =
-      lastHour.length < CHATS_PER_ADDRESS_PER_HOUR && today.length < CHATS_PER_ADDRESS_PER_DAY;
+      pair.length < CHATS_PER_PAIR_PER_DAY &&
+      pair.filter((r) => now - r.at < HOUR).length < CHATS_PER_PAIR_PER_HOUR;
+    if (pair.length >= REPORTS_PER_PAIR_PER_DAY) this.#makeRoom(pair, now);
     this.#reports.push({
       id: randomUUID(),
       at: now,
@@ -132,6 +138,16 @@ export class Moderation {
     if (ban) this.#ban(input.accused, now, AUTO_BAN_MS);
     this.#save();
     return ban ? 'banned' : 'stored';
+  }
+
+  /** Drops the report that is most likely noise: hasty, then without its chat, then oldest. */
+  #makeRoom(pair: Report[], now: number): void {
+    const noise = (r: Report) => (r.lastedMs < HASTY_MS ? 2 : 0) + (r.chatDropped ? 1 : 0);
+    const drop = pair.reduce((a, b) => (noise(b) > noise(a) ? b : a));
+    this.#reports.splice(this.#reports.indexOf(drop), 1);
+    if (now - this.#warnedAt < HOUR) return;
+    this.#warnedAt = now;
+    console.warn('Very many reports between two addresses. Older ones are being replaced.');
   }
 
   /**
