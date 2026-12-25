@@ -11,7 +11,8 @@ import type { Config } from './config.ts';
 import type { Client } from './hub.ts';
 import { hashIp } from './identity.ts';
 import type { Media } from './media.ts';
-import type { Moderation } from './moderation.ts';
+import type { ChatLine, Moderation } from './moderation.ts';
+import { keep, REPORT_WINDOW_MS } from './transcript.ts';
 
 /** Things from the island, in the same spelling whatever language the reader uses. */
 const NAMES = [
@@ -29,18 +30,16 @@ const NAMES = [
   'Koray',
 ];
 
-const CHAT_LINES_KEPT = 50;
-/** People report just after someone leaves, so remember who was there for a while. */
-const REPORT_WINDOW_MS = 5 * 60_000;
-const SWEEP_EVERY_MS = 2_000;
-
 interface Person {
   member: Member;
   client: Client;
   device: string;
   ipHash: string;
   knownForMs: number;
+  joinedAt: number;
   leftAt: number | null;
+  /** Kept per person, so nobody else's chatter can push out what they wrote. */
+  said: { at: number; text: string }[];
   /** Devices that already reported this person here. */
   reportedBy: Set<string>;
 }
@@ -53,7 +52,8 @@ export interface Space {
   host: Person | null;
   /** By member id, including people who left within the report window. */
   people: Map<string, Person>;
-  chat: { from: Person; text: string }[];
+  /** How many messages there have been, to put them back in order for a report. */
+  lines: number;
   opened: Promise<void>;
   viewersShown: number;
   endedAt: number | null;
@@ -69,6 +69,20 @@ interface Blocks {
 type Of<T extends ClientMessage['t']> = Extract<ClientMessage, { t: T }>;
 
 const present = (space: Space) => [...space.people.values()].filter((p) => p.leftAt === null);
+
+/** What the two of them wrote. Other people in the room did not agree to be in a report. */
+function transcript(visits: Person[], them: Person): ChatLine[] {
+  return [
+    ...visits.flatMap((v) => v.said).map((l) => ({ ...l, from: 'reporter' as const })),
+    ...them.said.map((l) => ({ ...l, from: 'accused' as const })),
+  ]
+    .sort((a, b) => a.at - b.at)
+    .map(({ from, text }) => ({ from, text }));
+}
+
+/** How long two people were in the space at the same time. */
+const together = (a: Person, b: Person, now: number) =>
+  Math.max(0, Math.min(a.leftAt ?? now, b.leftAt ?? now) - Math.max(a.joinedAt, b.joinedAt));
 
 /**
  * Group rooms and live broadcasts. This class decides who is in which space; the media
@@ -86,7 +100,6 @@ export class Spaces {
   #onBan: (device: string, now: number) => void;
   #spaces = new Map<string, Space>();
   #where = new Map<Client, { space: Space; person: Person }>();
-  #lastSweep = 0;
   #sweeping = false;
 
   constructor(
@@ -106,7 +119,10 @@ export class Spaces {
   /** Puts the client in the best group room with a free seat, or opens a new one. */
   joinGroup(client: Client, now: number): void {
     const last = this.#where.get(client)?.space;
-    this.leave(client, now);
+    this.#leaveEverywhere(client, now);
+    if (this.#crowded(client, 'group', this.#config.groupSize * this.#config.maxGroupRooms)) {
+      return this.#refuse(client);
+    }
 
     let best: Space | null = null;
     let bestScore = -1;
@@ -122,20 +138,22 @@ export class Spaces {
   }
 
   goLive(client: Client, title: string, now: number): void {
-    this.leave(client, now);
-    const live = this.#open('live');
-    if (live.length >= this.#config.maxBroadcasts) return this.#refuse(client);
-    // One broadcast per browser, or one person could fill every slot.
-    if (live.some((s) => s.host!.device === client.device)) return this.#refuse(client);
+    this.#leaveEverywhere(client, now);
+    if (this.#open('live').length >= this.#config.maxBroadcasts) return this.#refuse(client);
     this.#enter(this.#create('live', title), client, 'host', now);
   }
 
   watch(client: Client, id: string, now: number): void {
-    this.leave(client, now);
+    this.#leaveEverywhere(client, now);
     const space = this.#spaces.get(id);
     if (!space || space.kind !== 'live' || space.endedAt !== null || !this.#mayWatch(space, client))
       return this.#end(client, id, 'over');
-    if (present(space).length > this.#config.maxViewers) return this.#end(client, id, 'full');
+    if (
+      present(space).length > this.#config.maxViewers ||
+      this.#crowded(client, 'live', this.#config.maxViewers * this.#config.maxBroadcasts)
+    ) {
+      return this.#end(client, id, 'full');
+    }
     this.#enter(space, client, 'viewer', now);
   }
 
@@ -158,8 +176,7 @@ export class Spaces {
     if (here?.space.id !== msg.space) return;
     if (!client.chats.take(now)) return client.conn.send({ t: 'error', code: 'too-fast' });
     const { space, person } = here;
-    space.chat.push({ from: person, text: msg.text });
-    if (space.chat.length > CHAT_LINES_KEPT) space.chat.shift();
+    keep(person.said, { at: space.lines++, text: msg.text });
     for (const other of present(space)) {
       if (other === person || this.#hidden(person, other)) continue;
       other.client.conn.send({
@@ -177,33 +194,40 @@ export class Spaces {
   }
 
   report(client: Client, msg: Of<'space-report'>, now: number): void {
+    const about = { space: msg.space, member: msg.member };
     const found = this.#find(client, msg.space, msg.member);
-    if (!found) return;
+    if (!found) return client.conn.send({ t: 'space-report-failed', ...about });
     const { space, me, them } = found;
-    client.conn.send({ t: 'space-reported', space: space.id, member: them.member.id });
-    // Before separating them, because that can end the visit for one of the two.
-    const chat = space.chat
-      .filter((l) => l.from === me || l.from === them)
-      .map((l) => ({
-        from: l.from === me ? ('reporter' as const) : ('accused' as const),
-        text: l.text,
-      }));
+    // The reporter may have left and come back, and each visit has its own entry.
+    const visits = [...space.people.values()].filter((p) => p.device === me.device);
     this.#separate(space, me, them, now);
-    if (them.reportedBy.has(me.device)) return;
+
+    const outcome = them.reportedBy.has(me.device)
+      ? 'stored'
+      : this.#moderation.report(
+          {
+            reason: msg.reason,
+            ...(msg.details ? { details: msg.details } : {}),
+            reporter: { device: me.device, ipHash: me.ipHash, knownForMs: me.knownForMs },
+            accused: { device: them.device, ipHash: them.ipHash },
+            lastedMs: visits.reduce((sum, v) => sum + together(v, them, now), 0),
+            chat: transcript(visits, them),
+            where: space.kind,
+            ...(space.host === them ? { title: space.title } : {}),
+          },
+          now,
+        );
+    if (outcome === 'full') return client.conn.send({ t: 'space-report-failed', ...about });
     them.reportedBy.add(me.device);
-    const banned = this.#moderation.report(
-      {
-        reason: msg.reason,
-        ...(msg.details ? { details: msg.details } : {}),
-        reporter: { device: me.device, ipHash: me.ipHash, knownForMs: me.knownForMs },
-        accused: { device: them.device, ipHash: them.ipHash },
-        chat,
-        where: space.kind,
-        ...(space.host === them ? { title: space.title } : {}),
-      },
-      now,
+    client.conn.send({ t: 'space-reported', ...about });
+    if (outcome === 'banned') this.#onBan(them.device, now);
+  }
+
+  /** Whether this browser was in a space recently enough to come back and report it. */
+  remembers(device: string): boolean {
+    return [...this.#spaces.values()].some((s) =>
+      [...s.people.values()].some((p) => p.device === device),
     );
-    if (banned) this.#onBan(them.device, now);
   }
 
   leave(client: Client, now: number): void {
@@ -233,8 +257,7 @@ export class Spaces {
         this.#announce(space, true);
       }
     }
-    if (now - this.#lastSweep >= SWEEP_EVERY_MS && !this.#sweeping) {
-      this.#lastSweep = now;
+    if (!this.#sweeping) {
       this.#sweeping = true;
       void this.#sweep().finally(() => (this.#sweeping = false));
     }
@@ -255,6 +278,28 @@ export class Spaces {
 
   #open(kind: SpaceKind): Space[] {
     return [...this.#spaces.values()].filter((s) => s.kind === kind && s.endedAt === null);
+  }
+
+  /** One space per browser, however many tabs it has open. The newest one wins. */
+  #leaveEverywhere(client: Client, now: number): void {
+    for (const [other, { space }] of [...this.#where]) {
+      if (other.device !== client.device) continue;
+      this.leave(other, now);
+      if (other !== client) this.#end(other, space.id, 'elsewhere');
+    }
+  }
+
+  /**
+   * Whether this address already holds half of all seats. A mobile network can share one
+   * address, so it gets a lot, but nobody can fill every room from one place.
+   */
+  #crowded(client: Client, kind: SpaceKind, seats: number): boolean {
+    const ipHash = hashIp(this.#config.secret, client.ip);
+    let taken = 0;
+    for (const { space, person } of this.#where.values()) {
+      if (space.kind === kind && person.ipHash === ipHash) taken += 1;
+    }
+    return taken >= Math.max(2, Math.ceil(seats / 2));
   }
 
   /** -1 means this person must not join. Prefers a shared language, then a fuller room. */
@@ -282,7 +327,7 @@ export class Spaces {
       title,
       host: null,
       people: new Map(),
-      chat: [],
+      lines: 0,
       opened: this.#media.open(id),
       viewersShown: 0,
       endedAt: null,
@@ -302,7 +347,9 @@ export class Spaces {
       device: client.device,
       ipHash: hashIp(this.#config.secret, client.ip),
       knownForMs: now - client.issuedAt,
+      joinedAt: now,
       leftAt: null,
+      said: [],
       reportedBy: new Set(),
     };
     if (role === 'host') space.host = person;

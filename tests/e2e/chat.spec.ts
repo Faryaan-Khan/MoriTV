@@ -39,6 +39,7 @@ test('two strangers see each other, chat, and move on', async ({ browser }) => {
   await receivingVideo(c);
   await a.getByRole('button', { name: 'Stop' }).click();
   await expect(a.locator('#lobby')).toBeVisible();
+  await expect(a.getByRole('button', { name: 'Report the last person' })).toBeVisible();
   for (const p of [a, b, c]) await p.context().close();
 });
 
@@ -70,14 +71,50 @@ test('people under 18 are turned away and cannot retry with another date', async
 });
 
 // Last: the ban also covers this machine's address for an hour.
-test('a report ends the chat and a ban locks the person out', async ({ browser }) => {
-  const a = await visitor(browser);
+test('a report reaches the person it is about, even after a lost connection', async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  let dropConnection = () => {};
+  await context.routeWebSocket('**/ws', (ws) => {
+    ws.connectToServer();
+    dropConnection = () => void ws.close();
+  });
+  const a = await visitor(context);
   const b = await visitor(browser);
   await receivingVideo(a);
+
+  // The offender leaves. Someone passes by without ever connecting, then another person stays.
+  await b.getByRole('button', { name: 'Stop' }).click();
+  const passerBy = await browser.newContext();
+  await passerBy.addInitScript(() => {
+    RTCPeerConnection.prototype.setRemoteDescription = () => new Promise(() => undefined);
+  });
+  const d = await visitor(passerBy);
+  await expect(a.getByRole('status')).toHaveText('Found someone. Connecting…');
+  await d.getByRole('button', { name: 'Stop' }).click();
+  const c = await visitor(browser);
+  await receivingVideo(c);
+
   await a.getByRole('button', { name: 'Report', exact: true }).click();
   await a.getByLabel('Harassment or threats').check();
   await a.getByRole('button', { name: 'Report and block' }).click();
+  await expect(a.locator('#report-dialog')).toBeVisible(); // It asks who first.
+  await a.getByLabel('The person before').check();
+  dropConnection();
+  await expect(a.getByRole('status')).toHaveText('Connection lost. Trying again…');
+  await a.getByRole('button', { name: 'Report and block' }).click();
+  await expect(a.locator('#log')).toContainText('You will not meet this person again');
+
+  // Someone who pressed Stop at once can still report from the first page.
+  await c.getByRole('button', { name: 'Stop' }).click();
+  await c.getByRole('button', { name: 'Report the last person' }).click();
+  await c.getByLabel('Spam or advertising').check();
+  await c.getByRole('button', { name: 'Report and block' }).click();
+  await expect(c.locator('#lobby-note')).toContainText('You will not meet this person again');
+
+  await b.getByRole('button', { name: 'Start video chat' }).click();
   await expect(b.getByRole('alert')).toContainText('cannot use MoriTV until');
   await expect(b.locator('#lobby')).toBeVisible();
-  for (const p of [a, b]) await p.context().close();
+  for (const p of [a, b, c, d]) await p.context().close();
 });

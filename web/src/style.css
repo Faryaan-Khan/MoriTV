@@ -213,6 +213,10 @@ small {
   font-weight: 600;
   margin: 0;
 }
+#lobby-note {
+  margin: 0;
+}
+#lobby-note:empty,
 .error:empty {
   display: none;
 }

@@ -12,6 +12,7 @@ import type { Media } from './media.ts';
 import { TRUSTED_AFTER_MS, type Moderation } from './moderation.ts';
 import { RateLimit } from './rate-limit.ts';
 import { Spaces } from './spaces.ts';
+import { keep, REPORT_WINDOW_MS } from './transcript.ts';
 
 /** The part of a WebSocket the hub needs, so tests can use a plain object. */
 export interface Connection {
@@ -20,9 +21,6 @@ export interface Connection {
 }
 
 const NOBODY: Profile = { langs: [], interests: [] };
-const CHAT_LINES_KEPT = 30;
-/** People report just after leaving, so a finished match can still be reported for a while. */
-const REPORT_WINDOW_MS = 5 * 60_000;
 
 export class Client {
   device = '';
@@ -61,6 +59,7 @@ interface Match {
   id: string;
   sides: [Side, Side];
   chat: { from: Side; text: string }[];
+  startedAt: number;
   endedAt: number | null;
 }
 
@@ -149,7 +148,12 @@ export class Hub {
     client.profile = msg.profile;
     // Mobile networks put many people behind one address, so an address ban only stops new
     // browsers, and only when they arrive. Otherwise it would lock out a whole network.
-    if (this.#rejectIfBanned(client, now, now - device.issuedAt < TRUSTED_AFTER_MS)) return;
+    // Someone who had a chat minutes ago is not arriving: they may be back to report it.
+    const arriving =
+      now - device.issuedAt < TRUSTED_AFTER_MS &&
+      ![...this.#matches.values()].some((m) => m.sides.some((s) => s.device === device.id)) &&
+      !this.#spaces?.remembers(device.id);
+    if (this.#rejectIfBanned(client, now, arriving)) return;
     client.conn.send({
       t: 'welcome',
       token,
@@ -182,8 +186,7 @@ export class Hub {
         if (!partner) return;
         if (!client.chats.take(now)) return client.conn.send({ t: 'error', code: 'too-fast' });
         const match = client.match!;
-        match.chat.push({ from: match.sides.find((s) => s !== partner)!, text: msg.text });
-        if (match.chat.length > CHAT_LINES_KEPT) match.chat.shift();
+        keep(match.chat, { from: match.sides.find((s) => s !== partner)!, text: msg.text });
         return partner.client.conn.send(msg);
       }
 
@@ -192,20 +195,23 @@ export class Hub {
         const match = this.#matches.get(msg.match);
         const me = match?.sides.find((s) => s.device === client.device);
         const them = match?.sides.find((s) => s.device !== client.device);
-        if (!match || !me || !them) return;
+        if (!match || !me || !them) {
+          if (msg.t === 'report') client.conn.send({ t: 'report-failed', match: msg.match });
+          return;
+        }
         this.#matchmaker.block(me.device, them.device);
         if (client.match === match) this.#leave(client, now);
         if (msg.t === 'block') return;
 
-        client.conn.send({ t: 'reported', match: match.id });
-        if (me.reported) return;
-        me.reported = true;
-        const banned = this.#moderation.report(
+        const taken = () => client.conn.send({ t: 'reported', match: match.id });
+        if (me.reported) return taken();
+        const outcome = this.#moderation.report(
           {
             reason: msg.reason,
             ...(msg.details ? { details: msg.details } : {}),
             reporter: { device: me.device, ipHash: me.ipHash, knownForMs: me.knownForMs },
             accused: { device: them.device, ipHash: them.ipHash },
+            lastedMs: (match.endedAt ?? now) - match.startedAt,
             chat: match.chat.map((l) => ({
               from: l.from === me ? 'reporter' : 'accused',
               text: l.text,
@@ -213,7 +219,12 @@ export class Hub {
           },
           now,
         );
-        if (banned) this.kick(them.device, now);
+        if (outcome === 'full') {
+          return client.conn.send({ t: 'report-failed', match: match.id });
+        }
+        me.reported = true;
+        taken();
+        if (outcome === 'banned') this.kick(them.device, now);
         return;
       }
 
@@ -278,6 +289,7 @@ export class Hub {
         id: randomUUID(),
         sides: [side(pair[0]), side(pair[1])],
         chat: [],
+        startedAt: now,
         endedAt: null,
       };
       this.#matches.set(match.id, match);

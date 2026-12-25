@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClientMessage, ServerMessage } from '../../shared/protocol.ts';
 import { loadConfig } from '../../server/config.ts';
+import { hashIp } from '../../server/identity.ts';
 import { Hub, type Client } from '../../server/hub.ts';
 import type { Media, MediaRole } from '../../server/media.ts';
 import { Moderation } from '../../server/moderation.ts';
@@ -69,10 +70,10 @@ class Person {
   inbox: ServerMessage[] = [];
   closed = false;
   client: Client;
-  constructor(langs = ['mfe'], token?: string) {
+  constructor(langs = ['mfe'], token?: string, address = `10.1.0.${++ip}`) {
     this.client = hub.connect(
       { send: (m) => this.inbox.push(m), close: () => (this.closed = true) },
-      `10.1.0.${++ip}`,
+      address,
       0,
     )!;
     this.say({ t: 'hello', adult: true, profile: { langs, interests: [] }, token });
@@ -173,6 +174,23 @@ describe('group rooms', () => {
     expect(b.space.space).not.toBe(space);
   });
 
+  it('gives one browser one seat, however many tabs it opens', async () => {
+    const [a, b] = [await inGroup(), await inGroup()];
+    const tab = await new Person(['mfe'], a.last('welcome')!.token).do({ t: 'group' });
+    expect(a.last('space-ended')?.why).toBe('elsewhere');
+    expect(tab.space.space).toBe(b.space.space);
+    expect(b.sees).toEqual([tab.id]);
+  });
+
+  it('does not let one address take every seat', async () => {
+    start({ GROUP_SIZE: '2', MAX_GROUP_ROOMS: '2' });
+    const same = () => new Person(['mfe'], undefined, '10.9.9.9').do({ t: 'group' });
+    await same();
+    await same();
+    expect((await same()).last('space-ended')?.why).toBe('full');
+    expect((await inGroup()).space.role).toBe('member');
+  });
+
   it('leaves the room when the person goes back to one-to-one chat', async () => {
     const [a, b] = [await inGroup(), await inGroup()];
     await b.do({ t: 'next' });
@@ -255,7 +273,8 @@ describe('reports in rooms and broadcasts', () => {
       reason: 'spam',
     } as const;
     await b.do({ t: 'stop' });
-    await new Person().do(report);
+    const outsider = await new Person().do(report);
+    expect(outsider.last('space-report-failed')?.member).toBe(b.id);
     expect(moderation.reports()).toHaveLength(0);
     await a.do(report);
     await a.do(report);
@@ -263,9 +282,76 @@ describe('reports in rooms and broadcasts', () => {
 
     const c = await inGroup();
     await c.do({ t: 'stop' });
-    hub.tick(6 * 60_000);
-    await a.do({ ...report, member: c.id }, 6 * 60_000);
+    hub.tick(11 * 60_000);
+    await a.do({ ...report, member: c.id }, 11 * 60_000);
     expect(moderation.reports()).toHaveLength(1);
+  });
+
+  it('can be sent again after a lost connection, or after going back to the front page', async () => {
+    const [a, b] = [await inGroup(), await inGroup()];
+    const report = {
+      t: 'space-report',
+      space: a.space.space,
+      member: b.id,
+      reason: 'spam',
+    } as const;
+    await a.do(report);
+    hub.disconnect(a.client, 0);
+    const again = await new Person(['mfe'], a.last('welcome')!.token).do(report);
+    expect(again.last('space-reported')).toBeDefined();
+    expect(moderation.reports()).toHaveLength(1);
+  });
+
+  it('can be made from a banned address by someone who was just in a room', async () => {
+    const a = await inGroup();
+    const b = await inGroup();
+    const accused = { device: 'other', ipHash: hashIp('test', a.client.ip) };
+    moderation.report(
+      {
+        reason: 'spam',
+        reporter: { device: 'x', ipHash: 'x', knownForMs: 0 },
+        accused,
+        lastedMs: 0,
+        chat: [],
+      },
+      0,
+    );
+    moderation.banFromReport(moderation.reports()[0]!.id, 1, 0);
+    const token = a.last('welcome')!.token;
+    hub.disconnect(a.client, 0);
+
+    const newcomer = new Person(['mfe'], undefined, a.client.ip);
+    expect(newcomer.last('banned')).toBeDefined();
+    const back = new Person(['mfe'], token, a.client.ip);
+    await back.do({ t: 'space-report', space: a.space.space, member: b.id, reason: 'spam' });
+    expect(back.last('space-reported')).toBeDefined();
+  });
+
+  it('are refused, but still separate people, when one address sends far too many', async () => {
+    const [a, b] = [await inGroup(), await inGroup()];
+    vi.spyOn(moderation, 'report').mockReturnValue('full');
+    await a.do({ t: 'space-report', space: a.space.space, member: b.id, reason: 'spam' });
+    expect(a.last('space-report-failed')?.member).toBe(b.id);
+    expect(a.sees).toEqual([]);
+  });
+
+  it('keeps what someone wrote, however much the others write afterwards', async () => {
+    const [a, b, c] = [await inGroup(), await inGroup(), await inGroup()];
+    const space = a.space.space;
+    await b.do({ t: 'space-chat', space, text: 'threat' });
+    for (let i = 0; i < 300; i++) c.say({ t: 'space-chat', space, text: `${i}` }, i * 1_000);
+    await a.do({ t: 'space-report', space, member: b.id, reason: 'hate' }, 300_000);
+    expect(moderation.reports()[0]!.chat).toEqual([{ from: 'accused', text: 'threat' }]);
+  });
+
+  it('says how long the two were together, over every visit', async () => {
+    const { host, space, viewer } = await broadcast();
+    await viewer.do({ t: 'stop' }, 10_000);
+    await viewer.do({ t: 'live-watch', space }, 60_000);
+    await viewer.do({ t: 'space-chat', space, text: 'back' }, 61_000);
+    const report = { t: 'space-report', space, member: host.id, reason: 'hate' } as const;
+    await viewer.do(report, 65_000);
+    expect(moderation.reports()[0]).toMatchObject({ lastedMs: 15_000, chat: [{ text: 'back' }] });
   });
 
   it('takes a banned broadcaster off the air and keeps them out', async () => {
@@ -289,6 +375,7 @@ describe('reports in rooms and broadcasts', () => {
         reason: 'spam',
         reporter: { device: id, ipHash: id, knownForMs: 0 },
         accused: { device: a.client.device, ipHash: id },
+        lastedMs: 0,
         chat: [],
       },
       0,

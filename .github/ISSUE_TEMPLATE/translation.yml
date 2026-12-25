@@ -1,0 +1,15 @@
+name: Translation
+description: Fix wording in Kreol, French or English
+labels: [translation]
+body:
+  - type: input
+    id: now
+    attributes: { label: What it says now }
+    validations: { required: true }
+  - type: input
+    id: better
+    attributes: { label: What it should say }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: Why }

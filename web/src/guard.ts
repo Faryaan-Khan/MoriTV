@@ -72,15 +72,18 @@ export function watch(
 ): () => void {
   let stopped = false;
   let checks = 0;
+  let busy = false;
   let timer: ReturnType<typeof setTimeout>;
   const check = async () => {
-    const frame = grab();
+    // On a slow phone an answer can come long after we gave up on it. Asking again before
+    // then would only make the queue longer, and the check would never catch up.
+    const frame = busy ? null : grab();
     if (frame) {
       let verdict: Verdict = 'unknown';
+      busy = true;
+      const answer = classify(frame).finally(() => (busy = false));
       try {
-        verdict = isExplicit(await withTimeout(classify(frame), CHECK_TIMEOUT_MS))
-          ? 'explicit'
-          : 'clean';
+        verdict = isExplicit(await withTimeout(answer, CHECK_TIMEOUT_MS)) ? 'explicit' : 'clean';
       } catch (err) {
         console.warn('Video check failed', err);
       }

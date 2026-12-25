@@ -68,7 +68,8 @@ export interface LiveSummary {
   place?: Place;
 }
 
-export type SpaceEnd = 'over' | 'left' | 'removed' | 'full' | 'unavailable';
+/** `elsewhere`: the same browser went into a space in another tab. */
+export type SpaceEnd = 'over' | 'left' | 'removed' | 'full' | 'elsewhere' | 'unavailable';
 
 export type Signal =
   | { kind: 'offer' | 'answer'; sdp: string }
@@ -127,6 +128,8 @@ export type ServerMessage =
   | { t: 'chat'; match: string; text: string }
   | { t: 'ended'; match: string }
   | { t: 'reported'; match: string }
+  /** The match is too old, or from before a restart. */
+  | { t: 'report-failed'; match: string }
   | { t: 'banned'; until: number }
   | { t: 'live-list'; lives: LiveSummary[] }
   | {
@@ -146,6 +149,7 @@ export type ServerMessage =
   | { t: 'space-members'; space: string; members: Member[]; viewers: number }
   | { t: 'space-chat'; space: string; from: Member; text: string }
   | { t: 'space-reported'; space: string; member: string }
+  | { t: 'space-report-failed'; space: string; member: string }
   | { t: 'space-ended'; space: string; why: SpaceEnd }
   | { t: 'error'; code: ErrorCode };
 

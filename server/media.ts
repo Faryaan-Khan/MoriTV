@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import type { Config } from './config.ts';
 
@@ -21,18 +22,38 @@ const TOKEN_TTL_SECONDS = 60;
 const EMPTY_ROOM_SECONDS = 120;
 
 export class LiveKitMedia implements Media {
+  #apiUrl: string;
+  #checked = false;
   #rooms: RoomServiceClient;
   #key: string;
   #secret: string;
 
   constructor({ apiUrl, key, secret }: NonNullable<Config['livekit']>) {
+    this.#apiUrl = apiUrl;
     this.#rooms = new RoomServiceClient(apiUrl, key, secret);
     this.#key = key;
     this.#secret = secret;
   }
 
   async open(room: string): Promise<void> {
+    if (!this.#checked) await this.#checkAutoCreate();
+    this.#checked = true;
     await this.#rooms.createRoom({ name: room, emptyTimeout: EMPTY_ROOM_SECONDS });
+  }
+
+  /**
+   * With LiveKit's default settings, joining creates the room, so an old token would bring
+   * back a broadcast we had ended. LiveKit says whether a token would work without using it.
+   */
+  async #checkAutoCreate(): Promise<void> {
+    const token = await this.token(`check-${randomUUID()}`, 'check', 'viewer');
+    const answer = await fetch(`${this.#apiUrl}/rtc/validate?access_token=${token}`);
+    if (answer.status === 404) return;
+    throw new Error(
+      answer.ok
+        ? 'Set room.auto_create to false in the LiveKit config. Rooms stay off until then.'
+        : `LiveKit refused our token with status ${answer.status}. Check LIVEKIT_API_KEY and LIVEKIT_API_SECRET.`,
+    );
   }
 
   async close(room: string): Promise<void> {

@@ -48,7 +48,12 @@ function livekit(env: Record<string, string | undefined>): Config['livekit'] {
   }
   const [key, secret] = [env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET];
   if (!key || !secret) throw new Error('LIVEKIT_URL needs LIVEKIT_API_KEY and LIVEKIT_API_SECRET');
-  return { url, apiUrl: env.LIVEKIT_API_URL || url.replace(/^ws/, 'http'), key, secret };
+  return {
+    url,
+    apiUrl: (env.LIVEKIT_API_URL || url.replace(/^ws/, 'http')).replace(/\/+$/, ''),
+    key,
+    secret,
+  };
 }
 
 export function loadConfig(env: Record<string, string | undefined>): Config {

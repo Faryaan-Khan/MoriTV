@@ -1,0 +1,19 @@
+name: Idea
+description: Suggest something new
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve, and for whom?
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should happen?
+  - type: textarea
+    id: abuse
+    attributes:
+      label: How could someone misuse it?
+      description: MoriTV connects strangers, so every feature gets this question.
+    validations: { required: true }

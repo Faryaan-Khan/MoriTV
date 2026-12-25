@@ -61,6 +61,18 @@ describe('watch', () => {
     expect(silent.verdicts).toEqual(['unknown']);
   });
 
+  it('asks one question at a time, and carries on after a slow answer', async () => {
+    const classify = vi.fn(
+      () => new Promise<Prediction[]>((resolve) => setTimeout(() => resolve([]), 8_000)),
+    );
+    const { verdicts } = run(classify);
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(verdicts).toEqual(['unknown']);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(classify).toHaveBeenCalledTimes(2);
+  });
+
   it('says nothing after being stopped in the middle of a check', async () => {
     const { verdicts, stop } = run(async () => [p('Porn', 1)]);
     stop();

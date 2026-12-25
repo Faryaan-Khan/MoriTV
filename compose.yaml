@@ -1,0 +1,60 @@
+# The whole service on one machine: MoriTV, HTTPS (Caddy) and TURN (coturn).
+services:
+  moritv:
+    image: ghcr.io/faryaan-khan/moritv:latest
+    build: .
+    restart: unless-stopped
+    environment:
+      SECRET: ${SECRET:?set SECRET in .env}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      TRUSTED_PROXIES: 1
+      TURN_URLS: turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp
+      TURN_SECRET: ${TURN_SECRET:?set TURN_SECRET in .env}
+      RELAY_ONLY: ${RELAY_ONLY:-true}
+    volumes:
+      - moritv-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN in .env} --to moritv:3000
+    ports: ['80:80', '443:443']
+    volumes:
+      - caddy-data:/data
+
+  coturn:
+    image: coturn/coturn:4
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=${DOMAIN}
+      # Behind NAT, coturn has to know both addresses, or it refuses its own relayed calls.
+      - --external-ip=${PUBLIC_IP:?set PUBLIC_IP in .env}/${PRIVATE_IP:-${PUBLIC_IP}}
+      - --listening-ip=${PRIVATE_IP:-${PUBLIC_IP}}
+      - --relay-ip=${PRIVATE_IP:-${PUBLIC_IP}}
+      - --min-port=49160
+      - --max-port=50159
+      # One call uses four relay ports, two for each person. This leaves room for fast skipping
+      # and stops one visitor from taking them all.
+      - --user-quota=24
+      - --total-quota=1000
+      - --no-tls
+      - --no-tcp-relay
+      - --no-multicast-peers
+      # Never relay into private networks.
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=::1
+      - --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      - --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+
+volumes:
+  moritv-data:
+  caddy-data:
