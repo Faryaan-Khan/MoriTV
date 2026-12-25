@@ -4,6 +4,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-25
+
+### Fixed
+
+- The video check blurs far fewer ordinary people: about 8% of 2,100 test photos of adults instead of 15%, and women no longer twice as often as men
+
+### Changed
+
+- The label on a blurred video is neutral, because the check is often wrong
+- The first visit downloads about 2 MB more for the check, which takes about 5 seconds longer on a slow connection
+- New screenshots in the README
+
+### Good to know
+
+- Neither the old nor the new model has been tested on real explicit video.
+
 ## [0.2.0] - 2026-12-25
 
 Group rooms and live broadcasts.
@@ -74,7 +90,8 @@ The first version: random one-to-one video chat for Mauritius.
 - The Kreol text has not been reviewed by native speakers yet. [You can help](https://github.com/Faryaan-Khan/MoriTV/issues/5).
 - Read [what the safety features can and cannot do](https://github.com/Faryaan-Khan/MoriTV/blob/main/docs/SAFETY.md) before you run a public server.
 
-[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Faryaan-Khan/MoriTV/releases/tag/v0.1.0
