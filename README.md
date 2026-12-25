@@ -19,6 +19,7 @@ Press one button and you are face to face with somebody else from the island, or
 ## What you get
 
 - **Video, voice and text** with one stranger at a time, encrypted between the two browsers
+- **Group rooms and live broadcasts**, if you run a [LiveKit](https://github.com/livekit/livekit) video server next to it
 - **Kreol, French and English**, and matching by language and interests
 - **Your district, if you want to show it**, from Port Louis to Rodrigues, Agaléga and the diaspora
 - **No account and no recording**
@@ -56,6 +57,6 @@ Fixing a Kreol sentence helps as much as fixing code. Start with the [contributi
 
 ## Credits
 
-Made by [Faryaan Khan](https://github.com/Faryaan-Khan). The matching rules follow [omigo](https://github.com/gnuns/omigo) by Gabriel Nunes (MIT). The video check uses [NSFWJS](https://github.com/infinitered/nsfwjs) (MIT) and [TensorFlow.js](https://github.com/tensorflow/tfjs) (Apache 2.0). The typeface is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (OFL).
+Made by [Faryaan Khan](https://github.com/Faryaan-Khan). The matching rules follow [omigo](https://github.com/gnuns/omigo) by Gabriel Nunes (MIT). The video check uses [NSFWJS](https://github.com/infinitered/nsfwjs) (MIT) and [TensorFlow.js](https://github.com/tensorflow/tfjs) (Apache 2.0). Group rooms and broadcasts run on [LiveKit](https://github.com/livekit/livekit) (Apache 2.0). The typeface is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (OFL).
 
 [MIT licence](LICENSE)

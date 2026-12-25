@@ -21,15 +21,9 @@ import {
   placeName,
   type Text,
 } from './i18n.ts';
-import {
-  Session,
-  canReport,
-  reportFromLobby,
-  type Accusation,
-  type Matched,
-  type PastMatch,
-  untilTooLate,
-} from './session.ts';
+import { accuseOnce, type Accusation, type Target } from './link.ts';
+import { Session, canReport, type Matched, type PastMatch, untilTooLate } from './session.ts';
+import { SpaceView, type SpaceMode } from './space-view.ts';
 import { createVeil, prepareVideoCheck } from './veil.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -74,6 +68,19 @@ const veil = createVeil(remote, reveal, (label) => {
   reveal.textContent = t(label);
 });
 
+const spaces = new SpaceView({
+  t,
+  placeName: (place) => placeName(lang, place),
+  openReport: (target) => openReport(target, null),
+  openCamera,
+  online: (count) => events.online(count),
+  bannedText: (until) => bannedText(until),
+  exit(message) {
+    lobby.hidden = false;
+    joinError.textContent = message;
+  },
+});
+
 // Language
 
 function chips(parent: HTMLElement, names: Record<string, string>, ids: readonly string[]) {
@@ -105,6 +112,8 @@ function setLang(next: Lang) {
   chatText.placeholder = t('write');
   chatText.setAttribute('aria-label', t('write'));
   statusLine.textContent = t(statusText);
+  spaces.translate();
+  showMode();
 
   chips($('langs'), LANG_NAMES, LANGS);
   chips($('interests'), INTEREST_NAMES[next], INTERESTS);
@@ -169,6 +178,27 @@ function checkAge(): Text | null {
   return 'tooYoung';
 }
 
+/** The camera and microphone, or null if the person or the device says no. */
+async function openCamera(video: MediaTrackConstraints): Promise<MediaStream | null> {
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      video,
+      audio: { echoCancellation: true, noiseSuppression: true },
+    });
+  } catch {
+    return null;
+  }
+}
+
+const mode = () => (values($('modes'))[0] ?? 'one') as 'one' | SpaceMode;
+
+function showMode() {
+  const button = $('start');
+  button.dataset.t = ({ one: 'start', group: 'startGroup', live: 'startLive' } as const)[mode()];
+  button.textContent = t(button.dataset.t as Text);
+}
+$('modes').addEventListener('change', showMode);
+
 const readProfile = (): Profile => ({
   langs: values($('langs')) as Lang[],
   interests: values($('interests')) as Interest[],
@@ -184,19 +214,24 @@ async function start() {
   if (!profile.langs.length) return void (joinError.textContent = t('pickLang'));
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
 
-  const button = joinForm.querySelector<HTMLButtonElement>('.primary')!;
+  const button = $<HTMLButtonElement>('start');
+  const chosen = mode();
   button.disabled = true;
-  try {
-    media = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { max: 30 } },
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
-  } catch {
-    joinError.textContent = t('noCamera');
-    return;
-  } finally {
+  $('lobby-note').textContent = '';
+  if (chosen !== 'one') {
+    const started = await spaces.start(chosen, profile);
     button.disabled = false;
+    if (started) lobby.hidden = true;
+    else joinError.textContent = t('noCamera');
+    return;
   }
+  media = await openCamera({
+    width: { ideal: 640 },
+    height: { ideal: 480 },
+    frameRate: { max: 30 },
+  });
+  button.disabled = false;
+  if (!media) return void (joinError.textContent = t('noCamera'));
   for (const track of media.getTracks()) {
     // Only fires when the device goes away, not when we stop the track ourselves.
     track.addEventListener('ended', () => stop(t('noCamera')));
@@ -269,6 +304,9 @@ function next() {
   session.next();
 }
 
+const bannedText = (until: number) =>
+  `${t('banned')} ${new Date(until).toLocaleString(lang === 'en' ? 'en-GB' : 'fr-FR')}.`;
+
 const events = {
   online(count: number) {
     $('online').textContent = String(count);
@@ -325,7 +363,7 @@ const events = {
     }
   },
   banned(until: number) {
-    stop(`${t('banned')} ${new Date(until).toLocaleString(lang === 'en' ? 'en-GB' : 'fr-FR')}.`);
+    stop(bannedText(until));
   },
 };
 
@@ -365,9 +403,9 @@ for (const button of document.querySelectorAll<HTMLElement>('[data-open]')) {
 }
 
 /** Who the form is about is fixed when it opens, because people come and go meanwhile. */
-let reportable: Record<'current' | 'previous', string | null> = { current: null, previous: null };
+let reportable: Record<'current' | 'previous', Target | null> = { current: null, previous: null };
 
-function openReport(current: string | null, previous: string | null) {
+function openReport(current: Target | null, previous: Target | null) {
   reportable = { current, previous };
   if (!current && !previous) return;
   reportDialog.returnValue = 'cancel';
@@ -378,10 +416,12 @@ function openReport(current: string | null, previous: string | null) {
   reportDialog.showModal();
 }
 reportButton.addEventListener('click', () => {
-  if (session) openReport(session.current, session.previous?.match ?? null);
+  if (!session) return;
+  const { current, previous } = session;
+  openReport(current ? { match: current } : null, previous && { match: previous.match });
 });
 reportLast.addEventListener('click', () => {
-  if (canReport(lastPerson)) openReport(null, lastPerson.match);
+  if (canReport(lastPerson)) openReport(null, { match: lastPerson.match });
 });
 // Blocking needs no reason, so it skips the form's own check, but it does need a person.
 $('block').addEventListener('click', (e) => {
@@ -393,19 +433,25 @@ $('block').addEventListener('click', (e) => {
 reportDialog.addEventListener('close', () => {
   const action = reportDialog.returnValue;
   const picked = reportDialog.querySelector<HTMLInputElement>('[name=who]:checked')?.value;
-  const match =
+  const target =
     reportable.current && reportable.previous
       ? reportable[picked as 'current' | 'previous']
       : (reportable.current ?? reportable.previous);
-  if (match && (action === 'report' || action === 'block')) {
+  if (target && (action === 'report' || action === 'block')) {
     const reason = reportDialog.querySelector<HTMLInputElement>('[name=reason]:checked')?.value;
     const details = $<HTMLTextAreaElement>('details').value.trim();
-    const message: Accusation =
-      action === 'block'
-        ? { t: action, match }
-        : { t: action, match, reason: reason as ReportReason, ...(details ? { details } : {}) };
+    const why = { reason: reason as ReportReason, ...(details ? { details } : {}) };
+    let message: Accusation;
+    if ('match' in target) {
+      message = action === 'block' ? { t: 'block', ...target } : { t: 'report', ...target, ...why };
+    } else {
+      message =
+        action === 'block'
+          ? { t: 'space-block', ...target }
+          : { t: 'space-report', ...target, ...why };
+    }
     if (session) session.accuse(message);
-    else void accuseFromLobby(message);
+    else if (!spaces.accuse(message)) void accuseFromLobby(message);
   }
   // Carry on if that ended the chat, or if they left while the form was open.
   if (session && !session.current) next();
@@ -413,10 +459,11 @@ reportDialog.addEventListener('close', () => {
 
 async function accuseFromLobby(message: Accusation) {
   const past = lastPerson;
-  setLastPerson(null);
-  const sent = await reportFromLobby(readProfile(), message);
+  if ('match' in message) setLastPerson(null);
+  const sent = await accuseOnce(readProfile(), message);
+  if (sent && 'member' in message) spaces.forget(message.member);
   if (session) return;
-  if (!sent) setLastPerson(past);
+  if (!sent && 'match' in message) setLastPerson(past);
   $('lobby-note').textContent = t(sent ? 'reported' : 'reportFailed');
 }
 
@@ -425,5 +472,8 @@ clearStranger();
 birthday.max = new Date().toISOString().slice(0, 10);
 void fetch('/api/stats')
   .then((r) => r.json())
-  .then((s: { online: number }) => events.online(s.online))
+  .then((s: { online: number; spaces: boolean }) => {
+    events.online(s.online);
+    $('modes').hidden = !s.spaces;
+  })
   .catch(() => undefined);

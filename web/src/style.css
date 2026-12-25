@@ -226,7 +226,7 @@ small {
 }
 
 /* Room */
-#room {
+.room {
   display: grid;
   grid-template: 'stage chat' minmax(0, 1fr) 'controls chat' auto / minmax(0, 1fr) 21rem;
   gap: 0.75rem;
@@ -293,7 +293,7 @@ video.covered {
     filter: brightness(0.6);
   }
 }
-#status {
+.status {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -307,10 +307,10 @@ video.covered {
   font-weight: 700;
   text-align: center;
 }
-#status:empty {
+.status:empty {
   display: none;
 }
-#reveal {
+.reveal {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -352,7 +352,7 @@ video.covered {
   border-radius: 18px;
   background: var(--panel);
 }
-#log {
+.log {
   overflow-y: auto;
   list-style: none;
   margin: 0;
@@ -361,36 +361,36 @@ video.covered {
   flex-direction: column;
   gap: 0.4rem;
 }
-#log li {
+.log li {
   max-width: 85%;
   padding: 0.35rem 0.8rem;
   border-radius: 14px;
   overflow-wrap: anywhere;
 }
-#log .me {
+.log .me {
   align-self: end;
   background: var(--text);
   color: var(--ink);
   border-bottom-right-radius: 3px;
 }
-#log .them {
+.log .them {
   align-self: start;
   background: #2c3478;
   border-bottom-left-radius: 3px;
 }
-#log .system {
+.log .system {
   align-self: center;
   max-width: none;
   text-align: center;
   color: var(--muted);
   padding: 0;
 }
-#chat-form {
+.chat-form {
   display: flex;
   gap: 0.5rem;
   padding: 0.75rem;
 }
-#chat-form input {
+.chat-form input {
   flex: 1;
   min-width: 0;
   background: var(--ink);
@@ -414,6 +414,135 @@ kbd {
   border-radius: 4px;
   padding: 0 0.3rem;
   margin-left: 0.3rem;
+}
+
+/* Group rooms and broadcasts */
+#space .stage {
+  position: relative;
+  display: block;
+}
+.tiles {
+  display: grid;
+  height: 100%;
+  gap: 0.75rem;
+  grid-auto-rows: minmax(0, 1fr);
+  grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
+}
+.tiles .mine {
+  transform: scaleX(-1);
+}
+.tile-report {
+  position: absolute;
+  z-index: 1;
+  top: 0.6rem;
+  right: 0.6rem;
+  padding: 0.25rem 0.7rem;
+  background: rgb(13 16 51 / 0.8);
+  font-size: 0.9rem;
+}
+/* In a group the tiles can be narrow, so keep the button away from the name. */
+#space.group .tile-report {
+  top: auto;
+  bottom: 0.6rem;
+}
+.space-title {
+  position: absolute;
+  z-index: 1;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  max-width: calc(100% - 1.5rem);
+  margin: 0;
+  padding: 0.3rem 0.8rem;
+  border-radius: 10px;
+  background: rgb(13 16 51 / 0.85);
+  overflow-wrap: anywhere;
+}
+#space.broadcasting .space-title {
+  bottom: 4rem;
+}
+.log .who {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.85rem;
+  color: var(--yellow);
+}
+.past summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.past .chips {
+  margin-top: 0.5rem;
+}
+.past button {
+  padding: 0.3rem 0.85rem;
+}
+.chat > .past {
+  padding: 0.75rem 1rem 0;
+}
+#space .chat {
+  grid-template-rows: auto 1fr auto;
+}
+#space .log {
+  grid-row: 2;
+}
+#space .chat-form {
+  grid-row: 3;
+}
+#lives {
+  display: grid;
+  grid-template-columns: 1fr minmax(18rem, 24rem);
+  gap: clamp(1.5rem, 5vw, 4rem);
+  align-items: start;
+  width: min(64rem, 100%);
+  margin: 0 auto;
+  padding: 1rem clamp(1rem, 3vw, 2rem);
+}
+#lives h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+#lives h2 {
+  margin: 0;
+}
+#lives p {
+  margin: 0;
+}
+#lives section {
+  display: grid;
+  gap: 1rem;
+}
+#lives section p:empty {
+  display: none;
+}
+#lives form {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem;
+  border-radius: 18px;
+  background: var(--panel);
+}
+#lives form input {
+  background: var(--ink);
+}
+#lives-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#lives-list button {
+  display: grid;
+  width: 100%;
+  padding: 1rem 1.2rem;
+  text-align: left;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+#lives-list small {
+  font-weight: 400;
 }
 
 /* Dialogs */
@@ -471,17 +600,23 @@ dd {
     grid-template-columns: 1fr;
     align-items: start;
   }
-  #room {
+  .room {
     grid-template: 'stage' minmax(0, 1fr) 'chat' 11rem 'controls' auto / minmax(0, 1fr);
     height: calc(100dvh - 4.5rem);
   }
-  #room:not([hidden]) + footer {
+  body:has(.room:not([hidden])) footer {
     display: none;
   }
   .stage {
     grid-template: 1fr 1fr / 1fr;
   }
-  #log {
+  .tiles {
+    grid-template-columns: repeat(var(--columns-small, 1), minmax(0, 1fr));
+  }
+  #lives {
+    grid-template-columns: 1fr;
+  }
+  .log {
     padding: 0.6rem 0.75rem;
   }
   .controls button {

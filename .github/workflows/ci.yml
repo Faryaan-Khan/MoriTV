@@ -24,16 +24,25 @@ jobs:
       - run: npm run check
 
   e2e:
-    name: Video call between two browsers
+    name: Real video calls between browsers
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      - name: Get the LiveKit video server
+        env:
+          VERSION: 1.14.1
+          SHA256: 29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54
+        run: |
+          curl -sSfLo livekit.tar.gz "https://github.com/livekit/livekit/releases/download/v${VERSION}/livekit_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  livekit.tar.gz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/livekit" && tar xzf livekit.tar.gz -C "$RUNNER_TEMP/livekit"
       - run: npm run test:e2e
         env:
           PLAYWRIGHT_CHANNEL: chrome
+          LIVEKIT_BIN: ${{ runner.temp }}/livekit/livekit-server
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

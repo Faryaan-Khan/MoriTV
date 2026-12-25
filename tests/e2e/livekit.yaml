@@ -1,0 +1,11 @@
+# A throwaway video server for the browser tests. Never use these keys anywhere else.
+port: 7890
+rtc:
+  tcp_port: 7891
+  udp_port: 7892
+room:
+  auto_create: false
+keys:
+  testkey: test-secret-that-is-long-enough-for-livekit
+logging:
+  level: warn

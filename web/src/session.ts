@@ -1,17 +1,8 @@
-import type {
-  ClientMessage,
-  IceServer,
-  Profile,
-  ServerMessage,
-  Signal,
-} from '../../shared/protocol.ts';
+import type { IceServer, Profile, ServerMessage, Signal } from '../../shared/protocol.ts';
+import { Link, REPORTABLE_FOR_MS, type Accusation, type Welcome } from './link.ts';
 
-const TOKEN_KEY = 'moritv.token';
 const CONNECT_TIMEOUT_MS = 20_000;
 const MAX_VIDEO_BITRATE = 1_500_000;
-/** A little less than the server allows. */
-const REPORTABLE_FOR_MS = 9 * 60_000;
-const LOBBY_REPORT_TIMEOUT_MS = 10_000;
 
 export type Matched = Extract<ServerMessage, { t: 'matched' }>;
 
@@ -25,41 +16,6 @@ export const untilTooLate = (past: PastMatch) =>
 
 export const canReport = (past: PastMatch | null): past is PastMatch =>
   past !== null && untilTooLate(past) > 0;
-
-const openSocket = () =>
-  new WebSocket(`${location.protocol === 'http:' ? 'ws' : 'wss'}://${location.host}/ws`);
-
-function hello(profile: Profile): ClientMessage {
-  const token = localStorage.getItem(TOKEN_KEY);
-  return { t: 'hello', adult: true, profile, ...(token ? { token } : {}) };
-}
-
-/** Sends one report without starting a chat. Resolves to whether the server took it. */
-export function reportFromLobby(profile: Profile, report: Accusation): Promise<boolean> {
-  return new Promise((resolve) => {
-    const ws = openSocket();
-    const finish = (sent: boolean) => {
-      clearTimeout(timer);
-      ws.onclose = null;
-      ws.close();
-      resolve(sent);
-    };
-    const timer = setTimeout(() => finish(false), LOBBY_REPORT_TIMEOUT_MS);
-    ws.onopen = () => ws.send(JSON.stringify(hello(profile)));
-    ws.onclose = () => finish(false);
-    ws.onmessage = (e) => {
-      const msg = JSON.parse(e.data as string) as ServerMessage;
-      if (msg.t === 'welcome') {
-        ws.send(JSON.stringify(report));
-        if (report.t === 'block') finish(true); // Blocks are not answered.
-      }
-      if (msg.t === 'reported') finish(true);
-      if (msg.t === 'report-failed') finish(false);
-    };
-  });
-}
-
-export type Accusation = ClientMessage & { t: 'report' | 'block' };
 
 export interface SessionEvents {
   online(count: number): void;
@@ -86,23 +42,17 @@ async function capVideo(pc: RTCPeerConnection): Promise<void> {
 /** One visit: a WebSocket to the server and, while matched, a peer connection. */
 export class Session {
   #events: SessionEvents;
-  #profile: Profile;
   #media: MediaStream;
-  #ws: WebSocket | null = null;
+  #link: Link;
   #pc: RTCPeerConnection | null = null;
   #rtcConfig: RTCConfiguration = {};
   #pendingIce: RTCIceCandidateInit[] = [];
   #signals: Promise<void> = Promise.resolve();
   #timeout = 0;
-  #retry = 0;
-  #retryTimer = 0;
-  #closed = false;
   #match: string | null = null;
   /** Whether the two people in this match have seen or read anything of each other. */
   #met = false;
   #previous: PastMatch | null;
-  /** Reports the server has not confirmed. Sent again after a reconnect. */
-  #reports = new Map<string, ClientMessage & { t: 'report' }>();
 
   constructor(
     profile: Profile,
@@ -111,10 +61,17 @@ export class Session {
     previous: PastMatch | null,
   ) {
     this.#previous = previous;
-    this.#profile = profile;
     this.#media = media;
     this.#events = events;
-    this.#open();
+    this.#link = new Link(profile, {
+      welcome: (msg) => this.#welcome(msg),
+      message: (msg) => this.#receive(msg),
+      answered: (answer) => events.notice(answer),
+      offline: () => {
+        this.#endMatch();
+        events.offline();
+      },
+    });
   }
 
   get current(): string | null {
@@ -128,63 +85,37 @@ export class Session {
 
   next(): void {
     this.#endMatch();
-    this.#send({ t: 'next' });
+    this.#link.send({ t: 'next' });
   }
 
   chat(text: string): boolean {
     if (!this.#match) return false;
-    this.#send({ t: 'chat', match: this.#match, text });
+    this.#link.send({ t: 'chat', match: this.#match, text });
     return true;
   }
 
   accuse(message: Accusation): void {
-    if (message.t === 'report') this.#reports.set(message.match, message);
-    this.#send(message);
-    this.#forget(message.match);
+    this.#link.accuse(message);
+    if ('match' in message) this.#forget(message.match);
   }
 
   /** Returns false if a report could not be sent. */
   close(): boolean {
-    const allSent = this.#reports.size === 0 || this.#ws?.readyState === WebSocket.OPEN;
-    this.#closed = true;
-    clearTimeout(this.#retryTimer);
     this.#endMatch();
-    this.#ws?.close();
-    return allSent;
+    return this.#link.close();
   }
 
-  #open(): void {
-    const ws = openSocket();
-    this.#ws = ws;
-    ws.onopen = () => {
-      this.#send(hello(this.#profile));
+  #welcome(msg: Welcome): void {
+    this.#rtcConfig = {
+      iceServers: msg.iceServers as IceServer[],
+      iceTransportPolicy: msg.relayOnly ? 'relay' : 'all',
     };
-    ws.onmessage = (e) => this.#receive(JSON.parse(e.data as string) as ServerMessage);
-    ws.onclose = () => {
-      this.#endMatch();
-      if (this.#closed) return;
-      this.#events.offline();
-      const wait = Math.min(15_000, 1_000 * 2 ** this.#retry++) * (0.5 + Math.random() / 2);
-      this.#retryTimer = window.setTimeout(() => this.#open(), wait);
-    };
-  }
-
-  #send(message: ClientMessage): void {
-    if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(message));
+    this.#events.online(msg.online);
+    this.next();
   }
 
   #receive(msg: ServerMessage): void {
     switch (msg.t) {
-      case 'welcome':
-        this.#retry = 0;
-        localStorage.setItem(TOKEN_KEY, msg.token);
-        this.#rtcConfig = {
-          iceServers: msg.iceServers as IceServer[],
-          iceTransportPolicy: msg.relayOnly ? 'relay' : 'all',
-        };
-        this.#events.online(msg.online);
-        for (const report of this.#reports.values()) this.#send(report);
-        return this.next();
       case 'online':
         return this.#events.online(msg.count);
       case 'waiting':
@@ -210,10 +141,6 @@ export class Session {
         if (msg.match !== this.#match) return;
         this.#endMatch();
         return this.#events.ended('left');
-      case 'reported':
-      case 'report-failed':
-        this.#reports.delete(msg.match);
-        return this.#events.notice(msg.t);
       case 'banned':
         this.close();
         return this.#events.banned(msg.until);
@@ -285,14 +212,14 @@ export class Session {
   }
 
   #signal(match: string, signal: Signal): void {
-    if (match === this.#match) this.#send({ t: 'signal', match, signal });
+    if (match === this.#match) this.#link.send({ t: 'signal', match, signal });
   }
 
   #fail(): void {
     if (!this.#match) return;
     this.#endMatch();
     // Tell the server too, so the other side is not left waiting for us.
-    this.#send({ t: 'stop' });
+    this.#link.send({ t: 'stop' });
     this.#events.ended('failed');
   }
 

@@ -30,7 +30,7 @@ test('two strangers see each other, chat, and move on', async ({ browser }) => {
   // The real model looks at the real video and clears it.
   await expect(a.locator('#remote')).not.toHaveClass(/covered/, { timeout: 20_000 });
 
-  await a.getByPlaceholder('Write a message').fill('Bonzour <b>twa</b>');
+  await a.getByRole('textbox', { name: 'Write a message' }).fill('Bonzour <b>twa</b>');
   await a.getByRole('button', { name: 'Send' }).click();
   await expect(b.locator('#log .them')).toHaveText('Bonzour <b>twa</b>');
 
