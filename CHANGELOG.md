@@ -11,6 +11,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - MoriTV can run free on Render, to try it with friends. [Read the guide](https://github.com/Faryaan-Khan/MoriTV/blob/main/docs/RENDER.md) for what it cannot do
 - Relays that give one fixed login work through `TURN_USERNAME` and `TURN_PASSWORD`
 
+### Fixed
+
+- The privacy text explains who can see your IP address when a relay carries the video
+
 ### Good to know
 
 - On Render's free plan, reports and bans are lost whenever the site sleeps or restarts, so do not open it to strangers.
