@@ -24,6 +24,8 @@ const REPORT_WINDOW_MS = 5 * 60_000;
 
 export class Client {
   device = '';
+  /** False for a browser that arrived without a valid token. */
+  known = false;
   profile = NOBODY;
   match: Match | null = null;
   conn: Connection;
@@ -128,6 +130,7 @@ export class Hub {
       ? { device: known, token: msg.token! }
       : issueToken(this.#config.secret);
     client.device = device;
+    client.known = known !== null;
     client.profile = msg.profile;
     if (this.#rejectIfBanned(client, now)) return;
     client.conn.send({
@@ -247,7 +250,12 @@ export class Hub {
 
   #rejectIfBanned(client: Client, now: number): boolean {
     const ipHash = hashIp(this.#config.secret, client.ip);
-    const until = this.#moderation.bannedUntil({ device: client.device, ipHash }, now);
+    const until = this.#moderation.bannedUntil(
+      // Mobile networks put many people behind one address, so an address ban only stops
+      // new browsers. Otherwise one bad person would lock out everyone on their network.
+      { device: client.device, ipHash: client.known ? null : ipHash },
+      now,
+    );
     if (until === null) return false;
     this.#leave(client, now);
     client.conn.send({ t: 'banned', until });

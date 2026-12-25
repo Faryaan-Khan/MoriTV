@@ -15,6 +15,9 @@ const RECENT_MS = 5 * 60_000;
 /** After this long, take anyone we are allowed to: a small island has small queues. */
 export const RELAX_AFTER_MS = 8_000;
 
+/** Enough for years of an island's grudges, and a limit on what a script can fill. */
+const MAX_BLOCKS = 100_000;
+
 const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 export const sharedInterests = (a: Profile, b: Profile): Interest[] =>
@@ -46,6 +49,10 @@ export class Matchmaker<T extends Candidate> {
 
   block(a: string, b: string): void {
     this.#blocked.add(pairKey(a, b));
+    if (this.#blocked.size > MAX_BLOCKS) {
+      const [oldest] = this.#blocked;
+      this.#blocked.delete(oldest!);
+    }
   }
 
   /** Removes and returns every pair that can be made right now. */

@@ -159,6 +159,7 @@ describe('reporting', () => {
   it('bans after three different people report, and the ban follows the device', () => {
     const bad = join2();
     const { token } = bad.last('welcome')!;
+    const neighbour = new Person(bad.ip).hello().last('welcome')!;
     for (let i = 0; i < 3; i++) {
       const now = i * 10_000;
       bad.send({ t: 'next' }, now);
@@ -168,6 +169,9 @@ describe('reporting', () => {
     }
     expect(bad.last('banned')).toBeDefined();
     hub.disconnect(bad.client!, 60_000);
+    const sameNetwork = new Person(bad.ip).hello(neighbour.token, 60_000);
+    expect(sameNetwork.last('banned')).toBeUndefined();
+    hub.disconnect(sameNetwork.client!, 60_000);
 
     const elsewhere = new Person('77.7.7.7').hello(token, 60_000);
     expect(elsewhere.last('banned')).toBeDefined();

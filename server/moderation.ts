@@ -59,10 +59,11 @@ export class Moderation {
     }
   }
 
-  bannedUntil(who: Person, now: number): number | null {
+  /** Pass a null ipHash to check only the device. */
+  bannedUntil(who: { device: string; ipHash: string | null }, now: number): number | null {
     const until = Math.max(
       this.#bans.get(`device:${who.device}`) ?? 0,
-      this.#bans.get(`ip:${who.ipHash}`) ?? 0,
+      who.ipHash === null ? 0 : (this.#bans.get(`ip:${who.ipHash}`) ?? 0),
     );
     return until > now ? until : null;
   }
@@ -76,8 +77,8 @@ export class Moderation {
         .filter((r) => r.accused.device === input.accused.device && now - r.at < DAY)
         .map((r) => r.reporter.ipHash),
     );
-    const ban =
-      reporters.size >= this.#reportsToBan && this.bannedUntil(input.accused, now) === null;
+    const alreadyBanned = this.bannedUntil({ ...input.accused, ipHash: null }, now) !== null;
+    const ban = reporters.size >= this.#reportsToBan && !alreadyBanned;
     if (ban) this.#ban(input.accused, now, AUTO_BAN_MS);
     this.#save();
     return ban;
