@@ -1,0 +1,216 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ClientMessage, ServerMessage } from '../../shared/protocol.ts';
+import { loadConfig } from '../../server/config.ts';
+import { Hub, type Client } from '../../server/hub.ts';
+import { Moderation, REPORT_RETENTION_MS } from '../../server/moderation.ts';
+
+let dir: string;
+let hub: Hub;
+let moderation: Moderation;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'moritv-'));
+  moderation = new Moderation(dir, 3);
+  hub = new Hub(loadConfig({ SECRET: 'test', MAX_CONNECTIONS_PER_IP: '2' }), moderation);
+});
+afterEach(() => rmSync(dir, { recursive: true }));
+
+class Person {
+  inbox: ServerMessage[] = [];
+  closed = false;
+  client: Client | null;
+  ip: string;
+  constructor(ip: string) {
+    this.ip = ip;
+    this.client = hub.connect(
+      { send: (m) => this.inbox.push(m), close: () => (this.closed = true) },
+      ip,
+      0,
+    );
+  }
+  send(m: ClientMessage | object, now = 0) {
+    hub.receive(this.client!, JSON.stringify(m), now);
+    return this;
+  }
+  hello(token?: string, now = 0) {
+    return this.send(
+      { t: 'hello', adult: true, profile: { langs: ['mfe'], interests: [] }, token },
+      now,
+    );
+  }
+  last<T extends ServerMessage['t']>(t: T) {
+    return this.inbox.findLast((m) => m.t === t) as Extract<ServerMessage, { t: T }> | undefined;
+  }
+}
+
+let ip = 0;
+const join2 = (now = 0) => new Person(`10.0.0.${++ip}`).hello(undefined, now);
+
+function pair(now = 0) {
+  const a = join2(now).send({ t: 'next' }, now);
+  const b = join2(now).send({ t: 'next' }, now);
+  return { a, b, match: a.last('matched')!.match };
+}
+
+describe('matching and relaying', () => {
+  it('needs a hello before anything else', () => {
+    const p = new Person('1.1.1.1').send({ t: 'next' });
+    expect(p.last('error')?.code).toBe('hello-first');
+  });
+
+  it('matches two people with exactly one initiator, then relays', () => {
+    const { a, b, match } = pair();
+    expect(b.last('matched')?.match).toBe(match);
+    expect(a.last('matched')!.initiator).not.toBe(b.last('matched')!.initiator);
+
+    a.send({ t: 'chat', match, text: 'bonzour' });
+    expect(b.last('chat')).toEqual({ t: 'chat', match, text: 'bonzour' });
+    b.send({ t: 'signal', match, signal: { kind: 'answer', sdp: 'x' } });
+    expect(a.last('signal')?.signal).toEqual({ kind: 'answer', sdp: 'x' });
+  });
+
+  it('drops messages meant for a match that is over', () => {
+    const { a, b, match } = pair();
+    a.send({ t: 'next' });
+    expect(b.last('ended')?.match).toBe(match);
+    a.send({ t: 'chat', match, text: 'too late' });
+    expect(b.last('chat')).toBeUndefined();
+  });
+
+  it('tells the partner when someone disconnects', () => {
+    const { a, b, match } = pair();
+    hub.disconnect(a.client!, 0);
+    expect(b.last('ended')?.match).toBe(match);
+    expect(hub.online).toBe(1);
+  });
+});
+
+describe('limits', () => {
+  it('caps connections from one address', () => {
+    new Person('9.9.9.9');
+    new Person('9.9.9.9');
+    const third = new Person('9.9.9.9');
+    expect(third.client).toBeNull();
+    expect(third.last('error')?.code).toBe('too-many-connections');
+  });
+
+  it('slows down rapid skipping and chat floods', () => {
+    const { a, b, match } = pair();
+    for (let i = 0; i < 20; i++) a.send({ t: 'chat', match, text: 'spam' });
+    expect(b.inbox.filter((m) => m.t === 'chat')).toHaveLength(8);
+    for (let i = 0; i < 20; i++) b.send({ t: 'next' });
+    expect(b.last('error')?.code).toBe('too-fast');
+  });
+
+  it('does not let a client change identity mid-session', () => {
+    const a = join2();
+    a.hello();
+    expect(a.last('error')?.code).toBe('bad-message');
+  });
+});
+
+describe('reporting', () => {
+  it('stores who said what, ends the match, and hashes addresses', () => {
+    const { a, b, match } = pair();
+    a.send({ t: 'chat', match, text: 'hi' });
+    b.send({ t: 'chat', match, text: 'rude' });
+    a.send({ t: 'report', match, reason: 'harassment', details: 'bad' });
+
+    expect(a.last('reported')?.match).toBe(match);
+    expect(b.last('ended')?.match).toBe(match);
+    const [report] = moderation.reports();
+    expect(report).toMatchObject({
+      reason: 'harassment',
+      details: 'bad',
+      accused: { device: b.client!.device },
+      chat: [
+        { from: 'reporter', text: 'hi' },
+        { from: 'accused', text: 'rude' },
+      ],
+    });
+    const onDisk = readFileSync(join(dir, 'moderation.json'), 'utf8');
+    expect(onDisk).not.toContain(a.ip);
+    expect(onDisk).not.toContain(b.ip);
+  });
+
+  it('works after the other person has already left, but only once and not for long', () => {
+    const { a, b, match } = pair();
+    b.send({ t: 'stop' });
+    a.send({ t: 'report', match, reason: 'sexual' });
+    a.send({ t: 'report', match, reason: 'sexual' });
+    expect(moderation.reports()).toHaveLength(1);
+
+    const later = pair();
+    later.b.send({ t: 'stop' });
+    hub.tick(6 * 60_000);
+    later.a.send({ t: 'report', match: later.match, reason: 'spam' }, 6 * 60_000);
+    expect(moderation.reports()).toHaveLength(1);
+  });
+
+  it('cannot be aimed at a match you were not in', () => {
+    const { match } = pair();
+    join2().send({ t: 'report', match, reason: 'spam' });
+    expect(moderation.reports()).toHaveLength(0);
+  });
+
+  it('bans after three different people report, and the ban follows the device', () => {
+    const bad = join2();
+    const { token } = bad.last('welcome')!;
+    const neighbour = new Person(bad.ip).hello().last('welcome')!;
+    for (let i = 0; i < 3; i++) {
+      const now = i * 10_000;
+      bad.send({ t: 'next' }, now);
+      const victim = join2(now).send({ t: 'next' }, now);
+      victim.send({ t: 'report', match: victim.last('matched')!.match, reason: 'sexual' }, now);
+      expect(bad.closed).toBe(i === 2);
+    }
+    expect(bad.last('banned')).toBeDefined();
+    hub.disconnect(bad.client!, 60_000);
+    const sameNetwork = new Person(bad.ip).hello(neighbour.token, 60_000);
+    expect(sameNetwork.last('banned')).toBeUndefined();
+    hub.disconnect(sameNetwork.client!, 60_000);
+
+    const elsewhere = new Person('77.7.7.7').hello(token, 60_000);
+    expect(elsewhere.last('banned')).toBeDefined();
+    const sameAddress = new Person(bad.ip).hello(undefined, 60_000);
+    expect(sameAddress.last('banned')).toBeDefined();
+    hub.disconnect(sameAddress.client!, 60_000);
+    const nextDay = new Person(bad.ip).hello(token, 25 * 3_600_000);
+    expect(nextDay.last('welcome')).toBeDefined();
+  });
+
+  it('counts one address once, however many browsers it opens', () => {
+    const accused = { device: 'x', ipHash: 'x' };
+    for (let i = 0; i < 5; i++) {
+      const reporter = { device: `r${i}`, ipHash: 'same' };
+      expect(moderation.report({ reason: 'spam', reporter, accused, chat: [] }, i)).toBe(false);
+    }
+  });
+});
+
+describe('Moderation storage', () => {
+  const accused = { device: 'd', ipHash: 'h' };
+  const input = {
+    reason: 'spam',
+    reporter: { device: 'r', ipHash: 'r' },
+    accused,
+    chat: [],
+  } as const;
+
+  it('survives a restart and forgets old reports', () => {
+    moderation.report({ ...input, chat: [] }, 1_000);
+    const [{ id } = { id: '' }] = moderation.reports();
+    moderation.banFromReport(id, 48, 1_000);
+
+    const reopened = new Moderation(dir, 3, 2_000);
+    expect(reopened.reports()).toHaveLength(1);
+    expect(reopened.bannedUntil(accused, 2_000)).toBe(1_000 + 48 * 3_600_000);
+    reopened.unbanFromReport(id);
+    expect(reopened.bannedUntil(accused, 2_000)).toBeNull();
+    reopened.prune(1_000 + REPORT_RETENTION_MS);
+    expect(reopened.reports()).toHaveLength(0);
+  });
+});
