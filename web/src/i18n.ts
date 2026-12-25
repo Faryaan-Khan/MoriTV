@@ -40,7 +40,7 @@ const en = {
   banned: 'You were reported and cannot use MoriTV until',
   bothLike: 'You both like',
   reveal: 'Tap to show video',
-  explicit: 'This may be explicit. Tap to show anyway',
+  explicit: 'Blurred by an automatic check. Tap to show',
   reported: 'Thank you. You will not meet this person again.',
   reportFailed:
     'We could not send your report. If you are in danger, use “Get help” at the bottom of the page.',
@@ -139,7 +139,7 @@ const fr: Record<Text, string> = {
   banned: 'Vous avez été signalé et ne pouvez pas utiliser MoriTV avant le',
   bothLike: 'Vous aimez tous les deux',
   reveal: 'Toucher pour voir la vidéo',
-  explicit: 'Image peut-être explicite. Toucher pour voir quand même',
+  explicit: 'Floutée par une vérification automatique. Toucher pour voir',
   reported: 'Merci. Vous ne reverrez plus cette personne.',
   reportFailed:
     'Le signalement n’a pas pu être envoyé. En cas de danger, touchez « Trouver de l’aide » en bas de la page.',
@@ -237,7 +237,7 @@ const mfe: Record<Text, string> = {
   banned: 'Dimounn finn raport twa. To pa kapav servi MoriTV ziska',
   bothLike: 'Zot tou le de kontan',
   reveal: 'Tap isi pou trouv video',
-  explicit: 'Kapav ena nidite. Tap isi si to anvi trouve kanmem',
+  explicit: 'Enn verifikasion otomatik finn kasiet sa video-la. Tap isi pou trouve',
   reported: 'Mersi. To pa pou rezwenn sa dimounn-la.',
   reportFailed: 'Nou pa finn resi avoy to rapor. Si to an danze, tap lor “Gagn led” anba paz-la.',
   reportTitle: 'Ki finn arive?',
