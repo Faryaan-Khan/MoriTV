@@ -120,9 +120,7 @@ export class Spaces {
   joinGroup(client: Client, now: number): void {
     const last = this.#where.get(client)?.space;
     this.#leaveEverywhere(client, now);
-    if (this.#crowded(client, 'group', this.#config.groupSize * this.#config.maxGroupRooms)) {
-      return this.#refuse(client);
-    }
+    if (this.#crowded(client)) return this.#refuse(client);
 
     let best: Space | null = null;
     let bestScore = -1;
@@ -148,12 +146,7 @@ export class Spaces {
     const space = this.#spaces.get(id);
     if (!space || space.kind !== 'live' || space.endedAt !== null || !this.#mayWatch(space, client))
       return this.#end(client, id, 'over');
-    if (
-      present(space).length > this.#config.maxViewers ||
-      this.#crowded(client, 'live', this.#config.maxViewers * this.#config.maxBroadcasts)
-    ) {
-      return this.#end(client, id, 'full');
-    }
+    if (present(space).length > this.#config.maxViewers) return this.#end(client, id, 'full');
     this.#enter(space, client, 'viewer', now);
   }
 
@@ -290,15 +283,17 @@ export class Spaces {
   }
 
   /**
-   * Whether this address already holds half of all seats. A mobile network can share one
-   * address, so it gets a lot, but nobody can fill every room from one place.
+   * Whether this address already holds half of the group seats. A mobile network can share
+   * one address, so it gets a lot, but nobody can fill every room from one place. Viewers of
+   * a broadcast are only limited by MAX_CONNECTIONS_PER_IP.
    */
-  #crowded(client: Client, kind: SpaceKind, seats: number): boolean {
+  #crowded(client: Client): boolean {
     const ipHash = hashIp(this.#config.secret, client.ip);
     let taken = 0;
     for (const { space, person } of this.#where.values()) {
-      if (space.kind === kind && person.ipHash === ipHash) taken += 1;
+      if (space.kind === 'group' && person.ipHash === ipHash) taken += 1;
     }
+    const seats = this.#config.groupSize * this.#config.maxGroupRooms;
     return taken >= Math.max(2, Math.ceil(seats / 2));
   }
 
