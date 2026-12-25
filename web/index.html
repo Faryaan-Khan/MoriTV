@@ -40,6 +40,20 @@
       </section>
 
       <form id="join">
+        <fieldset id="modes" hidden>
+          <legend data-t="mode"></legend>
+          <div class="chips">
+            <label
+              ><input type="radio" name="mode" value="one" checked /><span data-t="modeOne"></span
+            ></label>
+            <label
+              ><input type="radio" name="mode" value="group" /><span data-t="modeGroup"></span
+            ></label>
+            <label
+              ><input type="radio" name="mode" value="live" /><span data-t="modeLive"></span
+            ></label>
+          </div>
+        </fieldset>
         <fieldset>
           <legend data-t="langs"></legend>
           <div id="langs" class="chips"></div>
@@ -65,17 +79,21 @@
         <p id="join-error" class="error" role="alert"></p>
         <p id="lobby-note" role="status"></p>
         <button id="report-last" type="button" hidden data-t="reportLast"></button>
-        <button class="primary" type="submit" data-t="start"></button>
+        <details class="past" hidden>
+          <summary data-t="reportLeft"></summary>
+          <div class="chips"></div>
+        </details>
+        <button id="start" class="primary" type="submit" data-t="start"></button>
       </form>
     </main>
 
-    <main id="room" hidden>
+    <main id="room" class="room" hidden>
       <div class="stage">
         <div class="screen stranger">
           <video id="remote" autoplay playsinline></video>
           <div id="testcard" class="testcard"><i></i><i></i><i></i><i></i></div>
-          <p id="status" role="status"></p>
-          <button id="reveal" type="button" hidden data-t="reveal"></button>
+          <p id="status" class="status" role="status"></p>
+          <button id="reveal" class="reveal" type="button" hidden data-t="reveal"></button>
           <span id="tag" class="tag" hidden></span>
         </div>
         <div class="screen me">
@@ -89,8 +107,8 @@
       </div>
 
       <section class="chat">
-        <ol id="log" aria-live="polite"></ol>
-        <form id="chat-form">
+        <ol id="log" class="log" aria-live="polite"></ol>
+        <form id="chat-form" class="chat-form">
           <input id="chat-text" maxlength="500" autocomplete="off" enterkeyhint="send" />
           <button type="submit" data-t="send"></button>
         </form>
@@ -102,6 +120,57 @@
         <button id="next" class="primary" type="button">
           <span data-t="next"></span> <kbd>Esc</kbd>
         </button>
+      </nav>
+    </main>
+
+    <main id="lives" hidden>
+      <section>
+        <h1 data-t="livesTitle"></h1>
+        <p id="lives-status" role="status"></p>
+        <ul id="lives-list"></ul>
+        <p id="lives-note" role="status"></p>
+        <details class="past" hidden>
+          <summary data-t="reportLeft"></summary>
+          <div class="chips"></div>
+        </details>
+      </section>
+      <form id="go-live">
+        <h2 data-t="goLiveTitle"></h2>
+        <p data-t="goLiveHint"></p>
+        <label class="field">
+          <span data-t="liveTitle"></span>
+          <input id="live-title" maxlength="60" required autocomplete="off" />
+        </label>
+        <p id="lives-error" class="error" role="alert"></p>
+        <div class="actions">
+          <button id="lives-back" type="button" data-t="back"></button>
+          <button class="primary" type="submit" data-t="goLive"></button>
+        </div>
+      </form>
+    </main>
+
+    <main id="space" class="room" hidden>
+      <div class="stage">
+        <div id="tiles" class="tiles"></div>
+        <p id="space-status" class="status" role="status"></p>
+        <p id="space-title" class="space-title" hidden><b></b> <span></span></p>
+      </div>
+
+      <section class="chat">
+        <details class="past" hidden>
+          <summary data-t="reportLeft"></summary>
+          <div class="chips"></div>
+        </details>
+        <ol id="space-log" class="log" aria-live="polite"></ol>
+        <form id="space-chat-form" class="chat-form">
+          <input id="space-chat-text" maxlength="500" autocomplete="off" enterkeyhint="send" />
+          <button type="submit" data-t="send"></button>
+        </form>
+      </section>
+
+      <nav class="controls">
+        <button id="space-leave" type="button" data-t="leave"></button>
+        <button id="space-next" class="primary" type="button" data-t="nextRoom"></button>
       </nav>
     </main>
 

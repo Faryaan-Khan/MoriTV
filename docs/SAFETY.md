@@ -13,6 +13,13 @@ Omegle closed in 2023 after years of abuse, including of children. Anyone runnin
 | Bots and floods  | Limits on connections and reports per address, and on messages and skips per connection.                                                                                            |
 | Being found      | The server gives out no names or accounts. A district is shown only if you choose one.                                                                                              |
 
+Group rooms and broadcasts have the same rules, and a few of their own:
+
+- You report or block one named person, also after either of you has left. A report holds only what the two of you wrote.
+- People who block each other stop seeing, hearing and reading each other at once, and are not put in the same room again.
+- Viewers cannot send video or sound. A broadcaster can remove a viewer, and a ban ends a broadcast at once.
+- Nobody in a room or broadcast can learn your IP address.
+
 ## What it cannot do
 
 - **The age check is a question, not proof.** Someone under 18 can lie, or clear their browser and try again. If your country asks for real age verification, you have to add it.
@@ -20,17 +27,20 @@ Omegle closed in 2023 after years of abuse, including of children. Anyone runnin
 - **A banned person can return** from a new address with a cleared browser, or with an old browser token they saved.
 - **Many victims on one mobile network** count as two people at most, because one person can also open many browsers. Such a case shows as a high `reportsAgainst` number and needs a person to decide.
 - **A flood of fake reports** can push out real ones from the same day, but only those where both people share the flooder's address. The server logs a warning when that starts.
+- **Someone removed from a broadcast can sneak back** with a modified browser, for about ten minutes. We remove them every second, but in our test one who kept reconnecting still saw more than half of the video. In a group room nobody's video is sent to them, and nobody is shown theirs.
+- **One person can hold a broadcast slot** for as long as they like. By default only one broadcast runs at a time, so nobody else can go live until they stop or are banned.
 - **Other people can record you** with another program or phone.
 - **Without a TURN server, video goes directly between two browsers,** so a technical person can learn the other's IP address. The [Docker Compose setup](DEPLOY.md) relays every call to stop this. Elsewhere, set `RELAY_ONLY=true` with a TURN server.
 
 ## What is kept
 
-| Data            | Where                                                                                                                                                                                        | How long                                    |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| Video and sound | Never reaches the MoriTV server. A TURN server relays it encrypted.                                                                                                                          | Not kept                                    |
-| Date of birth   | Never sent. A failed check keeps the date the person turns 18, in their browser.                                                                                                             | Until then                                  |
-| Messages        | Server memory, the first 50 and last 150 of a chat                                                                                                                                           | Ten minutes after the chat, unless reported |
-| Reports         | `moderation.json`: reason, note, those messages (left out when one address sends very many reports about another), and for each person a random device id and a keyed hash of the IP address | 90 days                                     |
+| Data                                | Where                                                                                                                                                                                        | How long                                    |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| One-to-one video and sound          | Never reaches the MoriTV server. A TURN server relays it encrypted.                                                                                                                          | Not kept                                    |
+| Group and broadcast video and sound | Passes through the LiveKit server, which could see it. Nothing is recorded.                                                                                                                  | Not kept                                    |
+| Date of birth                       | Never sent. A failed check keeps the date the person turns 18, in their browser.                                                                                                             | Until then                                  |
+| Messages                            | Server memory, the first 50 and last 150 of a chat, or of each person in a room                                                                                                              | Ten minutes after the chat, unless reported |
+| Reports                             | `moderation.json`: reason, note, those messages (left out when one address sends very many reports about another), and for each person a random device id and a keyed hash of the IP address | 90 days                                     |
 
 Your web server or hosting company may keep its own logs.
 
