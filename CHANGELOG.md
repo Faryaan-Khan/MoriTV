@@ -4,6 +4,21 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- MoriTV can run free on Render, to try it with friends. [Read the guide](https://github.com/Faryaan-Khan/MoriTV/blob/main/docs/RENDER.md) for what it cannot do
+- Relays that give one fixed login work through `TURN_USERNAME` and `TURN_PASSWORD`
+
+### Fixed
+
+- The privacy text explains who can see your IP address when a relay carries the video
+
+### Good to know
+
+- On Render's free plan, reports and bans are lost whenever the site sleeps or restarts, so do not open it to strangers.
+
 ## [0.2.1] - 2026-12-25
 
 ### Fixed
@@ -90,7 +105,8 @@ The first version: random one-to-one video chat for Mauritius.
 - The Kreol text has not been reviewed by native speakers yet. [You can help](https://github.com/Faryaan-Khan/MoriTV/issues/5).
 - Read [what the safety features can and cannot do](https://github.com/Faryaan-Khan/MoriTV/blob/main/docs/SAFETY.md) before you run a public server.
 
-[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.1.0...v0.1.1
