@@ -92,6 +92,8 @@ export type ServerMessage =
   | { t: 'chat'; match: string; text: string }
   | { t: 'ended'; match: string }
   | { t: 'reported'; match: string }
+  /** The match is too old, or from before a restart. */
+  | { t: 'report-failed'; match: string }
   | { t: 'banned'; until: number }
   | { t: 'error'; code: ErrorCode };
 

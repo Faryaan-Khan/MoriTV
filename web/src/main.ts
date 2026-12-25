@@ -200,7 +200,7 @@ async function start() {
 function stop(message = '') {
   clearTimeout(rematch);
   veil.reset();
-  session?.close();
+  if (session?.close() === false) message ||= t('reportFailed');
   session = null;
   media?.getTracks().forEach((track) => track.stop());
   media = null;
@@ -287,10 +287,12 @@ const events = {
     clearStranger();
     setStatus('offline');
   },
-  notice(kind: 'reported' | 'too-fast' | 'too-many-connections') {
+  notice(kind: 'reported' | 'report-failed' | 'too-fast' | 'too-many-connections') {
     if (kind === 'too-many-connections') return stop(t('tooMany'));
-    say(t(kind === 'reported' ? 'reported' : 'tooFast'), 'system');
-    if (kind === 'too-fast' && !session?.matched) {
+    if (kind === 'reported') return say(t('reported'), 'system');
+    if (kind === 'report-failed') return say(t('reportFailed'), 'system');
+    say(t('tooFast'), 'system');
+    if (!session?.current) {
       clearTimeout(rematch);
       rematch = window.setTimeout(next, REMATCH_DELAY_MS * 2);
     }
@@ -335,30 +337,45 @@ for (const button of document.querySelectorAll<HTMLElement>('[data-open]')) {
   button.addEventListener('click', () => $<HTMLDialogElement>(button.dataset.open!).showModal());
 }
 
-let reporting: string | null = null;
+/** Who the form is about is fixed when it opens, because people come and go meanwhile. */
+let reportable: Record<'current' | 'previous', string | null> = { current: null, previous: null };
+
 reportButton.addEventListener('click', () => {
-  reporting = session?.lastMatch ?? null;
-  if (!reporting) return;
+  if (!session) return;
+  reportable = { current: session.current, previous: session.previous };
+  const { current, previous } = reportable;
+  if (!current && !previous) return;
   reportDialog.returnValue = 'cancel';
   reportDialog.querySelector('form')!.reset();
+  // With two possible people, make the choice explicit: a guess could hit the wrong one.
+  const who = $<HTMLFieldSetElement>('who');
+  who.hidden = who.disabled = !(current && previous);
   reportDialog.showModal();
 });
+// Blocking needs no reason, so it skips the form's own check, but it does need a person.
+$('block').addEventListener('click', (e) => {
+  const who = $<HTMLFieldSetElement>('who');
+  if (who.disabled || who.querySelector(':checked')) return;
+  e.preventDefault();
+  who.querySelector('input')!.reportValidity();
+});
 reportDialog.addEventListener('close', () => {
-  if (!session || !reporting) return;
-  const wasCurrent = session.matched && session.lastMatch === reporting;
+  if (!session) return;
   const action = reportDialog.returnValue;
-  if (action === 'report') {
+  const picked = reportDialog.querySelector<HTMLInputElement>('[name=who]:checked')?.value;
+  const match =
+    reportable.current && reportable.previous
+      ? reportable[picked as 'current' | 'previous']
+      : (reportable.current ?? reportable.previous);
+  if (action === 'report' && match) {
     const reason = reportDialog.querySelector<HTMLInputElement>('[name=reason]:checked')!.value;
-    session.report(
-      reporting,
-      reason as ReportReason,
-      $<HTMLTextAreaElement>('details').value.trim(),
-    );
-  } else if (action === 'block') {
-    session.block(reporting);
+    const details = $<HTMLTextAreaElement>('details').value.trim();
+    session.report(match, reason as ReportReason, details);
+  } else if (action === 'block' && match) {
+    session.block(match);
   }
-  reporting = null;
-  if (action !== 'cancel' ? wasCurrent || !session.matched : !session.matched) next();
+  // Carry on if that ended the chat, or if they left while the form was open.
+  if (!session.current) next();
 });
 
 restore();

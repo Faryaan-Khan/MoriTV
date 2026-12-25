@@ -9,6 +9,8 @@ import type {
 
 const TOKEN_KEY = 'moritv.token';
 const CONNECT_TIMEOUT_MS = 20_000;
+/** A little less than the server allows. */
+const REPORTABLE_FOR_MS = 9 * 60_000;
 
 export type Matched = Extract<ServerMessage, { t: 'matched' }>;
 
@@ -21,7 +23,7 @@ export interface SessionEvents {
   chat(text: string): void;
   ended(why: 'left' | 'failed'): void;
   offline(): void;
-  notice(kind: 'reported' | 'too-fast' | 'too-many-connections'): void;
+  notice(kind: 'reported' | 'report-failed' | 'too-fast' | 'too-many-connections'): void;
   banned(until: number): void;
 }
 
@@ -40,8 +42,9 @@ export class Session {
   #retryTimer = 0;
   #closed = false;
   #match: string | null = null;
-  /** Kept after a match ends, because people often report just after someone leaves. */
-  lastMatch: string | null = null;
+  #previous: { match: string; endedAt: number } | null = null;
+  /** Reports the server has not confirmed. Sent again after a reconnect. */
+  #reports = new Map<string, ClientMessage & { t: 'report' }>();
 
   constructor(profile: Profile, media: MediaStream, events: SessionEvents) {
     this.#profile = profile;
@@ -50,8 +53,14 @@ export class Session {
     this.#open();
   }
 
-  get matched(): boolean {
-    return this.#match !== null;
+  get current(): string | null {
+    return this.#match;
+  }
+
+  /** The match before, for as long as it can be reported: people often leave right after. */
+  get previous(): string | null {
+    const p = this.#previous;
+    return p && Date.now() - p.endedAt < REPORTABLE_FOR_MS ? p.match : null;
   }
 
   next(): void {
@@ -66,20 +75,25 @@ export class Session {
   }
 
   report(match: string, reason: ReportReason, details: string): void {
-    this.#send({ t: 'report', match, reason, ...(details ? { details } : {}) });
-    if (match === this.#match) this.#endMatch();
+    const report = { t: 'report' as const, match, reason, ...(details ? { details } : {}) };
+    this.#reports.set(match, report);
+    this.#send(report);
+    this.#forget(match);
   }
 
   block(match: string): void {
     this.#send({ t: 'block', match });
-    if (match === this.#match) this.#endMatch();
+    this.#forget(match);
   }
 
-  close(): void {
+  /** Returns false if a report could not be sent. */
+  close(): boolean {
+    const allSent = this.#reports.size === 0 || this.#ws?.readyState === WebSocket.OPEN;
     this.#closed = true;
     clearTimeout(this.#retryTimer);
     this.#endMatch();
     this.#ws?.close();
+    return allSent;
   }
 
   #open(): void {
@@ -115,6 +129,7 @@ export class Session {
           iceTransportPolicy: msg.relayOnly ? 'relay' : 'all',
         };
         this.#events.online(msg.online);
+        for (const report of this.#reports.values()) this.#send(report);
         return this.next();
       case 'online':
         return this.#events.online(msg.count);
@@ -141,7 +156,9 @@ export class Session {
         this.#endMatch();
         return this.#events.ended('left');
       case 'reported':
-        return this.#events.notice('reported');
+      case 'report-failed':
+        this.#reports.delete(msg.match);
+        return this.#events.notice(msg.t);
       case 'banned':
         this.close();
         return this.#events.banned(msg.until);
@@ -155,7 +172,7 @@ export class Session {
 
   #startMatch(info: Matched): void {
     this.#endMatch();
-    this.#match = this.lastMatch = info.match;
+    this.#match = info.match;
     this.#events.matched(info);
 
     const pc = new RTCPeerConnection(this.#rtcConfig);
@@ -222,7 +239,14 @@ export class Session {
     this.#events.ended('failed');
   }
 
+  /** Someone reported or blocked is dealt with, so do not offer them again. */
+  #forget(match: string): void {
+    if (match === this.#match) this.#endMatch();
+    if (match === this.#previous?.match) this.#previous = null;
+  }
+
   #endMatch(): void {
+    if (this.#match) this.#previous = { match: this.#match, endedAt: Date.now() };
     clearTimeout(this.#timeout);
     this.#pc?.close();
     this.#pc = null;

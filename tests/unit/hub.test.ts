@@ -146,8 +146,19 @@ describe('reporting', () => {
 
     const later = pair();
     later.b.send({ t: 'stop' });
-    hub.tick(6 * 60_000);
-    later.a.send({ t: 'report', match: later.match, reason: 'spam' }, 6 * 60_000);
+    hub.tick(11 * 60_000);
+    later.a.send({ t: 'report', match: later.match, reason: 'spam' }, 11 * 60_000);
+    expect(moderation.reports()).toHaveLength(1);
+    expect(later.a.last('report-failed')?.match).toBe(later.match);
+  });
+
+  it('can be sent again after reconnecting, and is stored once', () => {
+    const { a, match } = pair();
+    const { token } = a.last('welcome')!;
+    a.send({ t: 'report', match, reason: 'hate' });
+    hub.disconnect(a.client!, 0);
+    const back = new Person(a.ip).hello(token).send({ t: 'report', match, reason: 'hate' });
+    expect(back.last('reported')?.match).toBe(match);
     expect(moderation.reports()).toHaveLength(1);
   });
 
