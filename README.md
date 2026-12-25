@@ -12,7 +12,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Faryaan-Khan/MoriTV" alt="MIT licence" /></a>
 </p>
 
-![A video chat in MoriTV between two illustrated people](docs/images/room.png)
+![A video chat in MoriTV between two people, both computer-generated](docs/images/room.png)
 
 Press one button and you are face to face with somebody else from the island, or a Mauritian far from home. Press again to meet the next person. Like Omegle or OmeTV, but made for here, open source, and yours to run.
 
