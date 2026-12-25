@@ -1,12 +1,12 @@
 # Nothing here depends on the processor, so build once on the fast native one.
-FROM --platform=$BUILDPLATFORM node:24-slim AS build
+FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24-slim
+FROM node:26-slim
 ENV NODE_ENV=production DATA_DIR=/data
 WORKDIR /app
 # What the server loads at run time. Everything else is already bundled into dist.
