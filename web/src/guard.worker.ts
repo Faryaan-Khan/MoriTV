@@ -21,15 +21,12 @@ async function start() {
 }
 const model = start();
 
-model.then(
-  () => postMessage({ ready: true }),
-  (err: unknown) => postMessage({ ready: false, error: String(err) }),
-);
-
-addEventListener('message', async (e: MessageEvent<ImageData>) => {
+addEventListener('message', async (e: MessageEvent<{ id: number; frame?: ImageData }>) => {
+  const { id, frame } = e.data;
   try {
-    postMessage({ predictions: await (await model).classify(e.data) });
+    const ready = await model;
+    postMessage({ id, predictions: frame ? await ready.classify(frame) : [] });
   } catch (err) {
-    postMessage({ error: String(err) });
+    postMessage({ id, error: String(err) });
   }
 });
