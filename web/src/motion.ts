@@ -7,9 +7,9 @@ export function pulse(el: Element) {
 }
 
 /** Opens a dialog as if the button that was pressed grew into it. */
-export function openFrom(dialog: HTMLDialogElement, source: Element | null) {
+export function openFrom(dialog: HTMLDialogElement, source: Element) {
   dialog.showModal();
-  if (!source || calm.matches) return;
+  if (calm.matches) return;
   const [from, to] = [source.getBoundingClientRect(), dialog.getBoundingClientRect()];
   const x = from.x + from.width / 2 - (to.x + to.width / 2);
   const y = from.y + from.height / 2 - (to.y + to.height / 2);

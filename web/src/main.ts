@@ -80,7 +80,7 @@ const spaces = new SpaceView({
   t,
   originName: (from) => originName(lang, from),
   originLabel: (from) => originLabel(lang, from),
-  openReport: (target) => openReport(target, null),
+  openReport: (target, button) => openReport(button, target, null),
   openCamera,
   online: (count) => events.online(count),
   bannedText: (until) => bannedText(until),
@@ -499,7 +499,7 @@ for (const button of document.querySelectorAll<HTMLElement>('[data-open]')) {
 /** Who the form is about is fixed when it opens, because people come and go meanwhile. */
 let reportable: Record<'current' | 'previous', Target | null> = { current: null, previous: null };
 
-function openReport(current: Target | null, previous: Target | null) {
+function openReport(button: Element, current: Target | null, previous: Target | null) {
   reportable = { current, previous };
   if (!current && !previous) return;
   reportDialog.returnValue = 'cancel';
@@ -507,15 +507,19 @@ function openReport(current: Target | null, previous: Target | null) {
   // With two possible people, make the choice explicit: a guess could hit the wrong one.
   const who = $<HTMLFieldSetElement>('who');
   who.hidden = who.disabled = !(current && previous);
-  openFrom(reportDialog, document.activeElement);
+  openFrom(reportDialog, button);
 }
 reportButton.addEventListener('click', () => {
   if (!session) return;
   const { current, previous } = session;
-  openReport(current ? { match: current } : null, previous && { match: previous.match });
+  openReport(
+    reportButton,
+    current ? { match: current } : null,
+    previous && { match: previous.match },
+  );
 });
 reportLast.addEventListener('click', () => {
-  if (canReport(lastPerson)) openReport(null, { match: lastPerson.match });
+  if (canReport(lastPerson)) openReport(reportLast, null, { match: lastPerson.match });
 });
 // Blocking needs no reason, so it skips the form's own check, but it does need a person.
 $('block').addEventListener('click', (e) => {

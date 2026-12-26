@@ -92,7 +92,7 @@ const en = {
   intro:
     'Press start and we put you on video with somebody on the island, or a Mauritian living abroad. You do not need an account, and we do not record you.',
   regionHint:
-    'We ask for your location to show which part of the island you are in, like “North”, and never your address. If you say no, people only see the flag.',
+    'We ask for your location to show the people you meet which part of the island you are in, like “North”, and never your address. If you say no, they only see the flag.',
   openingCamera: 'Opening your camera…',
   locating: 'Finding your part of the island…',
   abroadHint:
@@ -199,7 +199,7 @@ const fr: Record<Text, string> = {
   intro:
     'Appuyez sur le bouton et vous voilà en vidéo avec quelqu’un de l’île, ou un Mauricien qui vit à l’étranger. Vous n’avez pas besoin de compte et nous ne vous enregistrons pas.',
   regionHint:
-    'Nous demandons votre position pour montrer dans quelle partie de l’île vous êtes, comme « Nord », et jamais votre adresse. Si vous refusez, on voit seulement le drapeau.',
+    'Nous demandons votre position pour montrer aux personnes que vous rencontrez dans quelle partie de l’île vous êtes, comme « Nord », et jamais votre adresse. Si vous refusez, elles voient seulement le drapeau.',
   openingCamera: 'Ouverture de la caméra…',
   locating: 'Recherche de votre partie de l’île…',
   abroadHint:
@@ -301,7 +301,7 @@ const mfe: Record<Text, string> = {
   intro:
     'Peze pou koumanse, ek nou met twa lor video avek enn dimounn dan Moris, ouswa enn Morisien ki res aletranze. To pa bizin kont, ek nou pa anrezistre twa.',
   regionHint:
-    'Nou dimann to pozision pou montre dan ki parti Moris to ete, kouma “Nor”, me zame to ladres. Si to dir non, dimounn trouv zis drapo.',
+    'Nou dimann to pozision pou montre bann dimounn to zwenn dan ki parti Moris to ete, kouma “Nor”, me zame to ladres. Si to dir non, zot trouv zis drapo.',
   openingCamera: 'Pe ouver to kamera…',
   locating: 'Pe rod dan ki parti Moris to ete…',
   abroadHint: 'Paret to pa dan Moris. Lot dimounn-la pou trouv drapo pei kot to ete.',
