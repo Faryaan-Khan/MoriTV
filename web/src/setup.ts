@@ -56,7 +56,12 @@ export function createSetup(t: (key: Text) => string) {
     mic: $<HTMLSelectElement>('setup-mic'),
     sound: $<HTMLSelectElement>('setup-sound'),
   };
+  const done = $<HTMLButtonElement>('setup-done');
   let media: MediaStream | null = null;
+  /** Counts how often the dialog was opened, to tell answers that come too late. */
+  let visits = 0;
+  /** The visit in which the browser is being asked. */
+  let asking = 0;
   let audio: AudioContext | null = null;
 
   const say = (key: Text | null) => {
@@ -109,26 +114,32 @@ export function createSetup(t: (key: Text) => string) {
     $('sound-field').hidden = !('setSinkId' in video) || !selects.sound.options.length;
   }
 
-  async function opened(stream: MediaStream) {
-    media = await useActualCamera(stream);
-    // The dialog may have been closed while the browser was asking.
-    if (!dialog.open) return stop();
+  async function opened(stream: MediaStream, visit: number) {
+    const actual = await useActualCamera(stream);
+    // Closed while the browser was asking, or the other button was first. Nothing may stay on.
+    if (visit !== visits || !dialog.open || media) return stop(actual);
+    media = actual;
     say(null);
     $('ask').hidden = true;
     $('choose').hidden = false;
-    $('setup-done').hidden = false;
+    done.hidden = done.disabled = false;
     video.srcObject = media;
     listen();
     await list();
   }
 
   async function ask() {
+    // One question at a time, however often the button is pressed.
+    const visit = visits;
+    if (asking === visit) return;
+    asking = visit;
     say(null);
     try {
-      await opened(await navigator.mediaDevices.getUserMedia(wanted(SIZE)));
+      await opened(await navigator.mediaDevices.getUserMedia(wanted(SIZE)), visit);
     } catch (why) {
-      failed(why);
+      if (visit === visits) failed(why);
     }
+    if (asking === visit) asking = 0;
   }
 
   function askButton() {
@@ -144,8 +155,9 @@ export function createSetup(t: (key: Text) => string) {
   /** Chrome's own button also works for people who blocked the camera before. */
   function browserButton() {
     const button = document.createElement('usermedia') as UserMediaElement;
+    const visit = visits;
     button.setConstraints(wanted(SIZE));
-    button.addEventListener('stream', () => button.stream && void opened(button.stream));
+    button.addEventListener('stream', () => button.stream && void opened(button.stream, visit));
     button.addEventListener('cancel', () => say('devicesBlocked'));
     button.addEventListener('error', () => {
       // It refuses a press that comes too soon after it appears. Ours does not.
@@ -155,15 +167,13 @@ export function createSetup(t: (key: Text) => string) {
     return button;
   }
 
-  function stop() {
-    media?.getTracks().forEach((track) => track.stop());
-    media = null;
-  }
+  const stop = (stream: MediaStream) => stream.getTracks().forEach((track) => track.stop());
 
   async function open(source: Element): Promise<void> {
+    visits++;
     say(null);
     $('ask').hidden = false;
-    $('choose').hidden = $('setup-done').hidden = true;
+    $('choose').hidden = done.hidden = true;
     $('ask-button').replaceChildren(
       'HTMLUserMediaElement' in window ? browserButton() : askButton(),
     );
@@ -181,29 +191,35 @@ export function createSetup(t: (key: Text) => string) {
   async function change(device: 'cam' | 'mic') {
     const current = media;
     if (!current) return;
-    const deviceId = selects[device].value;
     const key = device === 'cam' ? 'video' : 'audio';
-    const asked = {
-      ...(wanted(SIZE)[key] as MediaTrackConstraints),
-      deviceId: { exact: deviceId },
-    };
-    if (device === 'cam') delete asked.facingMode;
-    selects.cam.disabled = selects.mic.disabled = true;
+    const old = current.getTracks().find((track) => track.kind === key)!;
+    const picked = selects[device].value;
+    selects.cam.disabled = selects.mic.disabled = done.disabled = true;
     say(null);
-    try {
-      // Phones cannot open a second camera while the first is on.
-      current
-        .getTracks()
-        .find((track) => track.kind === key)!
-        .stop();
-      const [track] = (await navigator.mediaDevices.getUserMedia({ [key]: asked })).getTracks();
-      swap(current, track!);
-      if (media !== current) return track!.stop();
-      remember(device, track!);
-      if (device === 'mic') listen();
-    } catch (why) {
-      failed(why);
+    // Phones cannot open a second camera while the first is on.
+    old.stop();
+    // If the picked one does not open, go back to the one before.
+    for (const deviceId of [picked, old.getSettings().deviceId]) {
+      if (!deviceId) continue;
+      const asked: MediaTrackConstraints = {
+        ...(wanted(SIZE)[key] as MediaTrackConstraints),
+        deviceId: { exact: deviceId },
+      };
+      if (device === 'cam') delete asked.facingMode;
+      try {
+        const [track] = (await navigator.mediaDevices.getUserMedia({ [key]: asked })).getTracks();
+        swap(current, track!);
+        if (media !== current) return stop(current);
+        if (deviceId === picked) remember(device, track!);
+        if (device === 'mic') listen();
+        break;
+      } catch (why) {
+        if (media !== current) return;
+        failed(why);
+      }
     }
+    // Without a camera or without a microphone, the only way on is to pick another one.
+    done.disabled = current.getTracks().some((track) => track.readyState === 'ended');
     await list();
   }
   /** Calls always start with the camera that faces you, so the one on the back is not kept. */
@@ -237,11 +253,9 @@ export function createSetup(t: (key: Text) => string) {
     audio = null;
     video.srcObject = null;
     const go = dialog.returnValue === 'ok' && media !== null;
-    if (go && finish) {
-      keepForCall(media!);
-      media = null;
-    }
-    stop();
+    if (go && finish) keepForCall(media!);
+    else if (media) stop(media);
+    media = null;
     finish?.(go);
     finish = null;
   });

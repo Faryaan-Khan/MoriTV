@@ -87,6 +87,7 @@ export async function openCamera(video: MediaTrackConstraints): Promise<MediaStr
       .catch(() => undefined);
     return media;
   }
+  media?.getTracks().forEach((track) => track.stop());
   try {
     return await useActualCamera(await navigator.mediaDevices.getUserMedia(wanted(video)));
   } catch {
