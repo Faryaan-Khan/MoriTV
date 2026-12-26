@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { brightness, staysDark, withThreeCameras } from './cameras.ts';
+import { brightness, withThreeCameras } from './cameras.ts';
 
 async function visitor(from: Browser | BrowserContext, birthday = '1995-03-12'): Promise<Page> {
   const page = await from.newPage();
@@ -119,7 +119,7 @@ test('a blurred still stands in until the call connects, then the blurred video'
   for (const p of [a, b]) await p.context().close();
 });
 
-test('the microphone and camera buttons are icons with names, and say when they are off', async ({
+test('nobody can mute or go dark in a call, and one camera leaves nothing to switch to', async ({
   page,
 }) => {
   await page.goto('/');
@@ -127,21 +127,134 @@ test('the microphone and camera buttons are icons with names, and say when they 
   await page.locator('#birthday').fill('1995-03-12');
   await page.locator('#agree').check();
   await page.getByRole('button', { name: 'Start video chat' }).click();
-  for (const name of ['Mic', 'Camera']) {
-    const button = page.getByRole('button', { name, exact: true });
-    await expect(button).toHaveAttribute('aria-pressed', 'true');
-    await button.click();
-    await expect(button).toHaveAttribute('aria-pressed', 'false');
-  }
-  const enabled = () =>
+  await expect(page.getByRole('button', { name: 'Switch camera' })).toBeDisabled();
+  await expect(page.locator('.me button')).toHaveCount(1);
+  await page.locator('#ui-lang').selectOption('fr');
+  await expect(page.getByRole('button', { name: 'Changer de caméra' })).toBeVisible();
+});
+
+test('the first visit asks on the page, and the devices picked there are kept', async ({
+  page,
+}) => {
+  await withThreeCameras(page);
+  // Headless browsers cannot show their own question, so it is already answered behind this.
+  await page.addInitScript(() => {
+    navigator.permissions.query = async () => ({ state: 'prompt' }) as PermissionStatus;
+  });
+  await page.goto('/');
+  await page.locator('#ui-lang').selectOption('en');
+  await page.locator('#birthday').fill('1995-03-12');
+  await page.locator('#agree').check();
+  const start = page.getByRole('button', { name: 'Start video chat' });
+  const allow = async () => {
+    // Chrome's own button ignores a press in the first moment.
+    await expect(async () => {
+      await page.locator('#ask-button > *').click({ timeout: 1_000 });
+      await expect(page.locator('#choose')).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+  };
+
+  // Saying no leads back to the front page, with every device off.
+  await start.click();
+  await allow();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(start).toBeEnabled();
+  await expect(page.locator('#room')).toBeHidden();
+  expect(
+    await page.locator('#setup-video').evaluate((v: HTMLVideoElement) => v.srcObject),
+  ).toBeNull();
+
+  await start.click();
+  await allow();
+  const cameras = page.getByRole('combobox', { name: 'Camera' });
+  await expect(cameras.locator('option')).toHaveText(['HP Wide Vision Camera', 'USB Camera']);
+  await cameras.selectOption('USB Camera');
+  await expect(cameras).toBeEnabled();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('status')).toHaveText('Looking for someone…');
+  const used = () =>
     page
       .locator('#local')
-      .evaluate((v: HTMLVideoElement) =>
-        (v.srcObject as MediaStream).getTracks().map((t) => t.enabled),
-      );
-  expect(await enabled()).toEqual([false, false]);
-  await page.locator('#ui-lang').selectOption('fr');
-  await expect(page.getByRole('button', { name: 'Caméra' })).toBeVisible();
+      .evaluate((v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0]!.label);
+  expect(await used()).toBe('USB Camera');
+
+  await page.reload();
+  await page.locator('#agree').check();
+  await page.locator('#birthday').fill('1995-03-12');
+  await start.click();
+  await allow();
+  await expect(cameras).toHaveValue('covered');
+});
+
+test('no camera or microphone stays on after the setup or the call', async ({ page }) => {
+  await withThreeCameras(page);
+  await page.addInitScript(() => {
+    navigator.permissions.query = async () => ({ state: 'prompt' }) as PermissionStatus;
+    // Our own button, as in Safari and Firefox, with a browser that takes its time.
+    Reflect.deleteProperty(window, 'HTMLUserMediaElement');
+    const state = { opened: [] as MediaStreamTrack[], pending: 0, broken: false };
+    Object.assign(window, { state });
+    const real = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = async (asked) => {
+      state.pending++;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      try {
+        if (state.broken) throw new DOMException('In use', 'NotReadableError');
+        const stream = await real(asked);
+        state.opened.push(...stream.getTracks());
+        return stream;
+      } finally {
+        state.pending--;
+      }
+    };
+  });
+  type Seen = typeof window & {
+    state: { opened: MediaStreamTrack[]; pending: number; broken: boolean };
+  };
+  const live = () =>
+    page.evaluate(() => {
+      const { opened, pending } = (window as Seen).state;
+      return pending ? 'opening' : opened.filter((track) => track.readyState === 'live').length;
+    });
+  await page.goto('/');
+  await page.locator('#ui-lang').selectOption('en');
+  await page.locator('#birthday').fill('1995-03-12');
+  await page.locator('#agree').check();
+  const start = page.getByRole('button', { name: 'Start video chat' });
+  const allow = page.getByRole('button', { name: 'Allow camera and microphone' });
+  const cancel = page.locator('#setup').getByRole('button', { name: 'Cancel' });
+
+  // Two presses, then closed and opened again before the browser is done.
+  await start.click();
+  await allow.dblclick();
+  await cancel.click();
+  await start.click();
+  await allow.click();
+  await expect(page.locator('#choose')).toBeVisible();
+  await expect.poll(live).toBe(2);
+  await cancel.click();
+  await expect.poll(live).toBe(0);
+
+  // A camera that does not open leaves no way on, and no microphone either.
+  await page.getByRole('button', { name: 'Camera, mic and sound' }).click();
+  await allow.click();
+  await expect(page.locator('#choose')).toBeVisible();
+  await page.evaluate(() => void ((window as Seen).state.broken = true));
+  await page.getByRole('combobox', { name: 'Camera' }).selectOption('USB Camera');
+  await expect(page.locator('#setup-error')).toContainText('did not open');
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect.poll(live).toBe(0);
+
+  await page.evaluate(() => void ((window as Seen).state.broken = false));
+  await start.click();
+  await allow.click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('status')).toHaveText('Looking for someone…');
+  expect(await live()).toBe(2);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await expect.poll(live).toBe(0);
 });
 
 test('the actual camera is used, not one made by an app, and can be switched during a call', async ({
@@ -171,14 +284,7 @@ test('the actual camera is used, not one made by an app, and can be switched dur
   await expect(page.locator('.me')).toContainText('This camera shows only black');
   await expect.poll(light).toBeLessThan(40);
 
-  // A camera that is off stays off when it is switched.
-  const onOff = page.getByRole('button', { name: 'Camera', exact: true });
-  await onOff.click();
   await page.getByRole('button', { name: 'Switch camera' }).click();
-  await expect.poll(camera).toContain('HP');
-  await staysDark(other.locator('#remote'));
-  await expect(onOff).toHaveAttribute('aria-pressed', 'false');
-  await onOff.click();
   await expect(page.locator('.me')).not.toContainText('only black');
   await expect.poll(light).toBeGreaterThan(60);
   for (const p of [page, other]) await p.context().close();

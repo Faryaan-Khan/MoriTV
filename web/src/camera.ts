@@ -2,55 +2,65 @@ import switchIcon from '@material-symbols/svg-400/rounded/cameraswitch-fill.svg?
 import { takePreview } from './backdrop.ts';
 import type { Text } from './i18n.ts';
 
-const CHOICE_KEY = 'moritv.camera';
 const CHECK_MS = 1_000;
 /** A camera can take a moment to wake up, so this many black pictures in a row count. */
 const BLACK_CHECKS = 3;
-/** Cameras made by other apps. Most send a black picture unless that app is in use. */
-const MADE_BY_APP = /virtual|\bv-?cam\b|manycam|snap camera|^obs/i;
+/** Cameras made by other apps, which often send black, and those that only read faces to log in. */
+const NOT_FOR_VIDEO = /virtual|\bv-?cam\b|manycam|snap camera|^obs|\bir\b|infrared/i;
+const phone = matchMedia('(pointer: coarse)');
+
+/** What people picked in the setup, by device id. */
+const KEYS = { cam: 'moritv.camera', mic: 'moritv.mic', sound: 'moritv.sound' } as const;
+export type Device = keyof typeof KEYS;
+export const chosen = (device: Device) => localStorage.getItem(KEYS[device]) ?? undefined;
+export const choose = (device: Device, id: string) => localStorage.setItem(KEYS[device], id);
 
 /** The cameras people can pick from: the actual ones, or an app's if there is nothing else. */
-async function cameras(): Promise<MediaDeviceInfo[]> {
+export async function cameras(): Promise<MediaDeviceInfo[]> {
   const all = (await navigator.mediaDevices.enumerateDevices()).filter(
     (d) => d.kind === 'videoinput',
   );
-  const actual = all.filter((d) => !MADE_BY_APP.test(d.label));
+  const actual = all.filter((d) => !NOT_FOR_VIDEO.test(d.label));
   return actual.length ? actual : all;
 }
 
-/** The same picture size as `constraints`, from one camera only. */
-async function openOnly(deviceId: string, constraints: MediaTrackConstraints) {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: { ...constraints, deviceId: { exact: deviceId } },
-  });
+/** Plays through the speaker or headphones the person picked, where the browser allows it. */
+export function useChosenSound(element: HTMLMediaElement): void {
+  // It may be unplugged by now, and then the usual one is fine. Some browsers have no choice.
+  if ('setSinkId' in element) void element.setSinkId(chosen('sound') ?? '').catch(() => undefined);
+}
+
+/** What to ask the browser for: the devices picked before, or else the camera that faces you. */
+export const wanted = (video: MediaTrackConstraints): MediaStreamConstraints => ({
+  video: { facingMode: { ideal: 'user' }, ...video, ...ideally(chosen('cam')) },
+  audio: { echoCancellation: true, noiseSuppression: true, ...ideally(chosen('mic')) },
+});
+const ideally = (deviceId?: string) => (deviceId ? { deviceId: { ideal: deviceId } } : {});
+
+/** Another camera, with the same picture size as `like`. */
+async function openCameraBy(which: MediaTrackConstraints, like: MediaTrackConstraints) {
+  const video = { ...like, ...which };
+  if (!which.deviceId) delete video.deviceId;
+  if (!which.facingMode) delete video.facingMode;
+  const stream = await navigator.mediaDevices.getUserMedia({ video });
   return stream.getVideoTracks()[0]!;
 }
 
-function swap(media: MediaStream, track: MediaStreamTrack) {
-  const old = media.getVideoTracks()[0]!;
+export function swap(media: MediaStream, track: MediaStreamTrack) {
+  const old = media.getTracks().find((t) => t.kind === track.kind)!;
   old.stop();
   track.enabled = old.enabled;
   media.removeTrack(old);
   media.addTrack(track);
 }
 
-/** The camera and microphone, or null if the person or the device says no. */
-export async function openCamera(video: MediaTrackConstraints): Promise<MediaStream | null> {
-  const chosen = localStorage.getItem(CHOICE_KEY);
-  let media: MediaStream;
-  try {
-    media = await navigator.mediaDevices.getUserMedia({
-      video: chosen ? { ...video, deviceId: { ideal: chosen } } : video,
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
-  } catch {
-    return null;
-  }
-  // The browser may offer another app's camera first, so take an actual one instead.
-  if (!MADE_BY_APP.test(media.getVideoTracks()[0]!.label)) return media;
+/** The browser may offer another app's camera first, so take an actual one instead. */
+export async function useActualCamera(media: MediaStream): Promise<MediaStream> {
+  const [offered] = media.getVideoTracks();
+  if (!NOT_FOR_VIDEO.test(offered!.label)) return media;
   for (const { deviceId } of await cameras()) {
     try {
-      swap(media, await openOnly(deviceId, video));
+      swap(media, await openCameraBy({ deviceId: { exact: deviceId } }, offered!.getConstraints()));
       break;
     } catch {
       // In use or broken, so try the next one.
@@ -59,23 +69,54 @@ export async function openCamera(video: MediaTrackConstraints): Promise<MediaStr
   return media;
 }
 
+/** Already open from the setup, so that nobody is asked twice. */
+let ready: MediaStream | null = null;
+export function keepForCall(media: MediaStream): void {
+  ready = media;
+}
+
+/** The camera and microphone, or null if the person or the device says no. */
+export async function openCamera(video: MediaTrackConstraints): Promise<MediaStream | null> {
+  const media = ready;
+  ready = null;
+  if (media?.getTracks().every((track) => track.readyState === 'live')) {
+    // Only the size can differ, and any size will do.
+    await media
+      .getVideoTracks()[0]!
+      .applyConstraints(video)
+      .catch(() => undefined);
+    return media;
+  }
+  media?.getTracks().forEach((track) => track.stop());
+  try {
+    return await useActualCamera(await navigator.mediaDevices.getUserMedia(wanted(video)));
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Moves on to the next camera that opens, and remembers it. False if the camera could not be
- * changed and the old one is gone too.
+ * Turns a phone's camera around, or moves on to the next camera of a computer. False if the
+ * camera could not be changed and the old one is gone too.
  */
 async function nextCamera(media: MediaStream): Promise<boolean> {
   const old = media.getVideoTracks()[0]!;
+  const { deviceId, facingMode } = old.getSettings();
   const all = await cameras();
-  const at = all.findIndex((c) => c.deviceId === old.getSettings().deviceId);
+  const at = all.findIndex((c) => c.deviceId === deviceId);
+  // The last one to try is the one we came from.
+  const next: MediaTrackConstraints[] = all.map((_, i) => ({
+    deviceId: { exact: all[(at + 1 + i) % all.length]!.deviceId },
+  }));
+  // Phones list every lens on the back as a camera of its own.
+  if (phone.matches && facingMode) {
+    next.unshift({ facingMode: { exact: facingMode === 'user' ? 'environment' : 'user' } });
+  }
   // Phones cannot open a second camera while the first is on.
   old.stop();
-  // The last one tried is the one we came from.
-  for (let i = 1; i <= all.length; i++) {
-    const { deviceId } = all[(at + i) % all.length]!;
+  for (const which of next) {
     try {
-      const track = await openOnly(deviceId, old.getConstraints());
-      swap(media, track);
-      localStorage.setItem(CHOICE_KEY, deviceId);
+      swap(media, await openCameraBy(which, old.getConstraints()));
       return true;
     } catch {
       // In use or broken, so try the next one.
@@ -108,7 +149,7 @@ export function ownCamera({ video, media, t, switched, lost }: OwnCamera): () =>
   change.setAttribute('aria-label', change.title);
   change.innerHTML = switchIcon;
   change.firstElementChild!.setAttribute('aria-hidden', 'true');
-  change.hidden = true;
+  change.disabled = true;
   screen.querySelector('.devices')!.append(change);
 
   const note = document.createElement('p');
@@ -117,10 +158,19 @@ export function ownCamera({ video, media, t, switched, lost }: OwnCamera): () =>
   screen.append(note);
 
   let black = 0;
+  let switching = false;
   const say = (key: Text | null) => {
     if (key) note.dataset.t = key;
     else delete note.dataset.t;
     note.textContent = key ? t(key) : '';
+  };
+
+  /** Greyed out when there is nothing to switch to. */
+  const count = async () => {
+    if (!video.isConnected) {
+      return navigator.mediaDevices.removeEventListener('devicechange', count);
+    }
+    change.disabled = switching || (await cameras()).length < 2;
   };
 
   const show = () => {
@@ -129,15 +179,20 @@ export function ownCamera({ video, media, t, switched, lost }: OwnCamera): () =>
     const facing = media()?.getVideoTracks()[0]?.getSettings().facingMode;
     // Only a camera that faces you should act like a mirror.
     video.classList.toggle('away', facing === 'environment');
-    void cameras().then((all) => (change.hidden = all.length < 2));
+    navigator.mediaDevices.addEventListener('devicechange', count);
+    void count();
   };
 
   change.addEventListener('click', async () => {
     const current = media();
     if (!current) return;
-    change.disabled = true;
+    // Turning it off halfway would leave the last picture frozen for everyone else.
+    const onOff = screen.querySelector<HTMLButtonElement>('[data-t-label="cam"]');
+    switching = change.disabled = true;
+    if (onOff) onOff.disabled = true;
     const worked = await nextCamera(current);
-    change.disabled = false;
+    switching = change.disabled = false;
+    if (onOff) onOff.disabled = false;
     // They may have left meanwhile, and then nothing should keep the camera on.
     if (media() !== current) return current.getTracks().forEach((track) => track.stop());
     if (!worked) return lost();
@@ -148,10 +203,10 @@ export function ownCamera({ video, media, t, switched, lost }: OwnCamera): () =>
   const timer = window.setInterval(() => {
     if (!video.isConnected) return clearInterval(timer);
     const track = media()?.getVideoTracks()[0];
-    const seen = !track?.enabled || change.disabled || takePreview(video);
+    const seen = !track?.enabled || switching || takePreview(video);
     black = seen ? 0 : black + 1;
     if (seen && note.dataset.t) say(null);
-    if (black === BLACK_CHECKS) say(change.hidden ? 'blackCamera' : 'blackCameraSwitch');
+    if (black === BLACK_CHECKS) say(change.disabled ? 'blackCamera' : 'blackCameraSwitch');
   }, CHECK_MS);
 
   return show;

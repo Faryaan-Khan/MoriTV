@@ -73,6 +73,7 @@
           <span data-t="agree"></span>
         </label>
         <p id="where" class="note" data-t="regionHint"></p>
+        <button id="devices" class="link" type="button" data-t="setupTitle"></button>
         <p id="join-error" class="error" role="alert"></p>
         <p id="lobby-note" role="status"></p>
         <button id="report-last" type="button" hidden data-t="reportLast"></button>
@@ -89,10 +90,7 @@
         <div class="screen me">
           <video id="local" autoplay playsinline muted></video>
           <span id="my-tag" class="tag"></span>
-          <div class="devices">
-            <button id="mic" type="button" data-t-label="mic"></button>
-            <button id="cam" type="button" data-t-label="cam"></button>
-          </div>
+          <div class="devices"></div>
         </div>
         <div class="screen stranger">
           <video id="remote" autoplay playsinline></video>
@@ -183,6 +181,41 @@
         data-t="source"
       ></a>
     </footer>
+
+    <dialog id="setup">
+      <form method="dialog">
+        <h2 tabindex="-1" autofocus data-t="setupTitle"></h2>
+        <div id="ask">
+          <p data-t="askDevices"></p>
+          <div id="ask-button"></div>
+          <p id="ask-keep" class="note"></p>
+        </div>
+        <div id="choose" hidden>
+          <video id="setup-video" autoplay playsinline muted></video>
+          <label class="field">
+            <span data-t="cam"></span>
+            <select id="setup-cam"></select>
+          </label>
+          <label class="field">
+            <span data-t="mic"></span>
+            <select id="setup-mic"></select>
+            <span class="level"><span id="level"></span></span>
+          </label>
+          <div id="sound-field" class="sound">
+            <label class="field">
+              <span data-t="speaker"></span>
+              <select id="setup-sound"></select>
+            </label>
+            <button id="test-sound" type="button" data-t="testSound"></button>
+          </div>
+        </div>
+        <p id="setup-error" class="error" role="alert"></p>
+        <div class="actions">
+          <button data-t="cancel"></button>
+          <button id="setup-done" class="primary" value="ok" data-t="continue"></button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="report-dialog">
       <form method="dialog">

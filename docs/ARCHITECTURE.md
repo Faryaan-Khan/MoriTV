@@ -38,6 +38,7 @@ One Node.js process serves the web app and a WebSocket at `/ws`. There is no dat
 | `web/src/region.ts`, `origin.ts`    | The part of the island from the browser's location, and the flags          |
 | `web/src/backdrop.ts`               | The TV that looks for someone, and the blurred still until a call connects |
 | `web/src/camera.ts`                 | Picks an actual camera, switches it, and tells when it is black            |
+| `web/src/setup.ts`                  | Asks for the camera and microphone, and lets people pick devices           |
 | `web/src/motion.ts`                 | Small movements that confirm a press                                       |
 | `web/src/main.ts`                   | The interface                                                              |
 | `web/src/i18n.ts`                   | All text, in Kreol, French and English                                     |
