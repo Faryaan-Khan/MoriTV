@@ -4,19 +4,26 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-## [0.5.2] - 2026-12-26
-
 ### Added
 
 - A setup on MoriTV's own page to allow the camera and microphone, and to pick the camera, the microphone and where the sound plays. The picks are remembered
-- The switch camera button turns a phone's camera around. It is grey if there is only one camera
-- A button on your own video to switch camera
-- A message on your own video when the camera shows only black
+- The switch camera button turns a phone's camera around. With only one camera it is grey
 
 ### Changed
 
 - Nobody can mute or turn off the camera in a one-to-one call. Stop ends the call and cuts both
 - Calls start with the camera that faces you
+
+### Fixed
+
+- In groups and broadcasts, turning the camera off while it was being switched left the last picture frozen for everyone else
+
+## [0.5.2] - 2026-12-26
+
+### Added
+
+- A button on your own video to switch camera, if you have more than one
+- A message on your own video when the camera shows only black
 
 ### Fixed
 
