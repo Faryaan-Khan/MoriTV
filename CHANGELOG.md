@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-26
+
 ### Added
 
 - A button on your own video to switch camera, if you have more than one
@@ -13,6 +15,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - In groups, a microphone or camera that was off came back on in the next group, while its button still said off
 - Your own video was black if the browser offered another app's virtual camera first. MoriTV now always takes an actual camera if there is one
+
+### Good to know
+
+- If you run group rooms, update now, because of the microphone and camera fix above. One-to-one calls were not affected.
 
 ## [0.5.1] - 2026-12-26
 
@@ -161,7 +167,8 @@ The first version: random one-to-one video chat for Mauritius.
 - The Kreol text has not been reviewed by native speakers yet. [You can help](https://github.com/Faryaan-Khan/MoriTV/issues/5).
 - Read [what the safety features can and cannot do](https://github.com/Faryaan-Khan/MoriTV/blob/main/docs/SAFETY.md) before you run a public server.
 
-[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.3.0...v0.4.0
