@@ -19,7 +19,8 @@ export default defineConfig({
     // Set PLAYWRIGHT_CHANNEL=chrome to use an installed Chrome instead of downloading one.
     channel: process.env.PLAYWRIGHT_CHANNEL,
     trace: 'retain-on-failure',
-    permissions: ['camera', 'microphone'],
+    permissions: ['camera', 'microphone', 'geolocation'],
+    geolocation: { latitude: -20.316, longitude: 57.525 }, // Curepipe
     launchOptions: {
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
     },

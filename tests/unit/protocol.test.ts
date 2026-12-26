@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CHAT_LENGTH, MAX_TITLE_LENGTH, parseClientMessage } from '../../shared/protocol.ts';
+import {
+  MAX_CHAT_LENGTH,
+  MAX_TITLE_LENGTH,
+  PREVIEW,
+  parseClientMessage,
+} from '../../shared/protocol.ts';
 
 const parse = (v: unknown) => parseClientMessage(JSON.stringify(v));
+const pixels = Buffer.alloc(PREVIEW.width * PREVIEW.height * 3, 7).toString('base64');
 const profile = { langs: ['mfe'], interests: ['music'] };
 
 describe('parseClientMessage', () => {
@@ -11,7 +17,27 @@ describe('parseClientMessage', () => {
     ).toEqual({ t: 'hello', adult: true, profile });
   });
 
+  it('takes a region from the list and ignores any other', () => {
+    const hello = (region: unknown) =>
+      parse({ t: 'hello', adult: true, profile: { ...profile, region } });
+    expect(hello('south-east')).toMatchObject({ profile: { region: 'south-east' } });
+    for (const region of ['Curepipe', '-20.316,57.525', 5]) {
+      expect(hello(region)).toEqual({ t: 'hello', adult: true, profile });
+    }
+  });
+
+  it('takes a preview of exactly the right size', () => {
+    expect(parse({ t: 'preview', match: 'm', pixels })).toEqual({
+      t: 'preview',
+      match: 'm',
+      pixels,
+    });
+  });
+
   it.each([
+    ['a bigger preview', { t: 'preview', match: 'm', pixels: `${pixels}AAAA` }],
+    ['a smaller preview', { t: 'preview', match: 'm', pixels: pixels.slice(4) }],
+    ['a preview that is not base64', { t: 'preview', match: 'm', pixels: `<${pixels.slice(1)}` }],
     ['no adult confirmation', { t: 'hello', profile }],
     ['adult is not exactly true', { t: 'hello', adult: 'yes', profile }],
     ['no language', { t: 'hello', adult: true, profile: { langs: [], interests: [] } }],

@@ -159,7 +159,7 @@ export class Spaces {
         title: s.title,
         viewers: present(s).length - 1,
         langs: s.host!.client.profile.langs,
-        ...(s.host!.member.place ? { place: s.host!.member.place } : {}),
+        ...(s.host!.member.from ? { from: s.host!.member.from } : {}),
       }))
       .sort((a, b) => b.viewers - a.viewers);
   }
@@ -335,9 +335,9 @@ export class Spaces {
   }
 
   #enter(space: Space, client: Client, role: 'member' | 'host' | 'viewer', now: number): void {
-    const { place } = client.profile;
+    const { from } = client;
     const person: Person = {
-      member: { id: randomUUID(), name: this.#name(space), ...(place ? { place } : {}) },
+      member: { id: randomUUID(), name: this.#name(space), ...(from ? { from } : {}) },
       client,
       device: client.device,
       ipHash: hashIp(this.#config.secret, client.ip),

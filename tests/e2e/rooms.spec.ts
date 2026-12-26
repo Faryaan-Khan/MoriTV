@@ -32,7 +32,7 @@ const plays = (page: Page, count: number) =>
 
 const others = (page: Page) => page.locator('#tiles .screen:has(.tile-report)');
 const ownName = async (page: Page) =>
-  (await page.locator('#tiles .screen:has(.mine) .tag').textContent())!.replace(' (You)', '');
+  (await page.locator('#tiles .screen:has(.mine) .tag span').textContent())!.replace(' (You)', '');
 
 test('three people meet in a group room, and a block hides two of them from each other', async ({
   browser,

@@ -11,7 +11,7 @@
       name="description"
       content="Meet someone new in Mauritius, face to face. Free, open source, 18+."
     />
-    <meta name="theme-color" content="#0d1033" />
+    <meta name="theme-color" content="#ffffff" />
     <meta property="og:title" content="MoriTV" />
     <meta
       property="og:description"
@@ -35,6 +35,7 @@
 
     <main id="lobby">
       <section class="hero">
+        <img src="/logo-name.svg" alt="" width="280" height="265" />
         <h1 data-t="headline"></h1>
         <p data-t="intro"></p>
       </section>
@@ -63,11 +64,6 @@
           <div id="interests" class="chips"></div>
         </fieldset>
         <label class="field">
-          <span data-t="place"></span>
-          <select id="place"></select>
-          <small data-t="placeHint"></small>
-        </label>
-        <label class="field">
           <span data-t="birthday"></span>
           <input id="birthday" type="date" required min="1900-01-01" autocomplete="bday" />
           <small data-t="birthdayHint"></small>
@@ -76,6 +72,7 @@
           <input id="agree" type="checkbox" required />
           <span data-t="agree"></span>
         </label>
+        <p id="where" class="note" data-t="regionHint"></p>
         <p id="join-error" class="error" role="alert"></p>
         <p id="lobby-note" role="status"></p>
         <button id="report-last" type="button" hidden data-t="reportLast"></button>
@@ -89,20 +86,20 @@
 
     <main id="room" class="room" hidden>
       <div class="stage">
+        <div class="screen me">
+          <video id="local" autoplay playsinline muted></video>
+          <span id="my-tag" class="tag"></span>
+          <div class="devices">
+            <button id="mic" type="button" data-t-label="mic"></button>
+            <button id="cam" type="button" data-t-label="cam"></button>
+          </div>
+        </div>
         <div class="screen stranger">
           <video id="remote" autoplay playsinline></video>
-          <div id="testcard" class="testcard"><i></i><i></i><i></i><i></i></div>
+          <canvas id="backdrop" class="backdrop"></canvas>
           <p id="status" class="status" role="status"></p>
           <button id="reveal" class="reveal" type="button" hidden data-t="reveal"></button>
           <span id="tag" class="tag" hidden></span>
-        </div>
-        <div class="screen me">
-          <video id="local" autoplay playsinline muted></video>
-          <span class="tag" data-t="you"></span>
-          <div class="devices">
-            <button id="mic" type="button" aria-pressed="true" data-t="mic"></button>
-            <button id="cam" type="button" aria-pressed="true" data-t="cam"></button>
-          </div>
         </div>
       </div>
 
@@ -116,9 +113,10 @@
 
       <nav class="controls">
         <button id="stop" type="button" data-t="stop"></button>
+        <button id="leave" type="button" hidden data-t="leave"></button>
         <button id="report" type="button" disabled data-t="report"></button>
         <button id="next" class="primary" type="button">
-          <span data-t="next"></span> <kbd>Esc</kbd>
+          <span id="next-label" data-t="next"></span> <kbd>Esc</kbd>
         </button>
       </nav>
     </main>
@@ -219,6 +217,9 @@
       <form method="dialog">
         <h2 data-t="rulesTitle"></h2>
         <ul id="rules-list"></ul>
+        <p>
+          <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>
+        </p>
         <div class="actions"><button data-t="close"></button></div>
       </form>
     </dialog>

@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import {
   parseClientMessage,
   type ClientMessage,
+  type Origin,
   type Profile,
   type ServerMessage,
 } from '../shared/protocol.ts';
 import type { Config } from './config.ts';
+import { originOf, type CountryOf } from './country.ts';
 import { hashIp, iceServers, issueToken, readToken } from './identity.ts';
 import { Matchmaker, sharedInterests } from './matchmaker.ts';
 import type { Media } from './media.ts';
@@ -26,6 +28,8 @@ export class Client {
   device = '';
   issuedAt = 0;
   profile = NOBODY;
+  /** What other people are told about where this person is. */
+  from: Origin | null = null;
   match: Match | null = null;
   conn: Connection;
   ip: string;
@@ -44,7 +48,7 @@ export class Client {
 
 type SpaceMessage = Exclude<
   ClientMessage,
-  { t: 'hello' | 'next' | 'stop' | 'signal' | 'chat' | 'block' | 'report' }
+  { t: 'hello' | 'next' | 'stop' | 'signal' | 'preview' | 'chat' | 'block' | 'report' }
 >;
 
 interface Side {
@@ -53,6 +57,7 @@ interface Side {
   ipHash: string;
   knownForMs: number;
   reported: boolean;
+  previewed: boolean;
 }
 
 interface Match {
@@ -72,9 +77,16 @@ export class Hub {
   #matches = new Map<string, Match>();
   #spaces: Spaces | null;
   #lastOnline = 0;
+  #countryOf: CountryOf;
 
   /** Without `media` there are no group rooms or broadcasts. */
-  constructor(config: Config, moderation: Moderation, media: Media | null = null) {
+  constructor(
+    config: Config,
+    moderation: Moderation,
+    media: Media | null = null,
+    countryOf: CountryOf = () => null,
+  ) {
+    this.#countryOf = countryOf;
     this.#config = config;
     this.#moderation = moderation;
     this.#spaces =
@@ -146,6 +158,7 @@ export class Hub {
     client.device = device.id;
     client.issuedAt = device.issuedAt;
     client.profile = msg.profile;
+    client.from = originOf(this.#countryOf(client.ip), msg.profile.region);
     // Mobile networks put many people behind one address, so an address ban only stops new
     // browsers, and only when they arrive. Otherwise it would lock out a whole network.
     // Someone who had a chat minutes ago is not arriving: they may be back to report it.
@@ -160,6 +173,7 @@ export class Hub {
       iceServers: iceServers(this.#config, device.id, now),
       relayOnly: this.#config.relayOnly,
       online: this.online,
+      ...(client.from ? { from: client.from } : {}),
     });
   }
 
@@ -180,6 +194,15 @@ export class Hub {
 
       case 'signal':
         return this.#partner(client, msg.match)?.client.conn.send(msg);
+
+      case 'preview': {
+        const partner = this.#partner(client, msg.match);
+        const me = client.match?.sides.find((s) => s.client === client);
+        // One still for each match, so it cannot be turned into a film.
+        if (!partner || !me || me.previewed) return;
+        me.previewed = true;
+        return partner.client.conn.send(msg);
+      }
 
       case 'chat': {
         const partner = this.#partner(client, msg.match);
@@ -284,6 +307,7 @@ export class Hub {
         ipHash: hashIp(this.#config.secret, client.ip),
         knownForMs: now - client.issuedAt,
         reported: false,
+        previewed: false,
       });
       const match: Match = {
         id: randomUUID(),
@@ -295,14 +319,14 @@ export class Hub {
       this.#matches.set(match.id, match);
       const interests = sharedInterests(pair[0].profile, pair[1].profile);
       pair.forEach((client, i) => {
-        const { place } = pair[1 - i]!.profile;
+        const { from } = pair[1 - i]!;
         client.match = match;
         client.conn.send({
           t: 'matched',
           match: match.id,
           initiator: i === 0,
           interests,
-          ...(place ? { place } : {}),
+          ...(from ? { from } : {}),
         });
       });
     }

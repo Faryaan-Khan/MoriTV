@@ -4,14 +4,14 @@ Omegle closed in 2023 after years of abuse, including of children. Anyone runnin
 
 ## What it does
 
-| Risk             | What MoriTV does                                                                                                                                                                    |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Children         | Asks for a date of birth and remembers a failed answer. "Seems to be under 18" is the first reason to report.                                                                       |
-| Explicit video   | Every stranger starts blurred and muted. The viewer's own browser checks the video, shows it if it seems fine, and blurs it again if it turns explicit or can no longer be checked. |
-| Harassment       | Report and block are always on screen, and work for about nine minutes after someone leaves.                                                                                        |
-| Repeat offenders | Three people reporting someone within a day ban their browser for 24 hours, and stop new browsers from their address for one hour.                                                  |
-| Bots and floods  | Limits on connections and reports per address, and on messages and skips per connection.                                                                                            |
-| Being found      | The server gives out no names or accounts. A district is shown only if you choose one.                                                                                              |
+| Risk             | What MoriTV does                                                                                                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Children         | Asks for a date of birth and remembers a failed answer. "Seems to be under 18" is the first reason to report.                                                                                                          |
+| Explicit video   | Every stranger starts blurred and muted. The viewer's own browser checks the video, shows it if it seems fine, and blurs it again if it turns explicit or can no longer be checked.                                    |
+| Harassment       | Report and block are always on screen, and work for about nine minutes after someone leaves.                                                                                                                           |
+| Repeat offenders | Three people reporting someone within a day ban their browser for 24 hours, and stop new browsers from their address for one hour.                                                                                     |
+| Bots and floods  | Limits on connections and reports per address, and on messages and skips per connection.                                                                                                                               |
+| Being found      | The server gives out no names or accounts. Other people see the flag of the country you connect from. In Mauritius they also see your part of the island, such as "North", if you let the browser share your location. |
 
 Group rooms and broadcasts have the same rules, and a few of their own:
 
@@ -29,18 +29,21 @@ Group rooms and broadcasts have the same rules, and a few of their own:
 - **A flood of fake reports** can push out real ones from the same day, but only those where both people share the flooder's address. The server logs a warning when that starts.
 - **Someone removed from a broadcast can sneak back** with a modified browser, for about ten minutes. We remove them every second, but in our test one who kept reconnecting still saw more than half of the video. In a group room nobody's video is sent to them, and nobody is shown theirs.
 - **One person can hold a broadcast slot** for as long as they like. By default only one broadcast runs at a time, so nobody else can go live until they stop or are banned.
+- **The flag and the area can be wrong.** The flag comes from the IP address, so a VPN changes it. The area comes from the browser, and someone with a modified browser can send another one from the list. Neither is proof of where anybody is.
 - **Other people can record you** with another program or phone.
 - **Without a TURN server, video goes directly between two browsers,** so a technical person can learn the other's IP address. The [Docker Compose setup](DEPLOY.md) relays every call to stop this. Elsewhere, set `RELAY_ONLY=true` with a TURN server.
 
 ## What is kept
 
-| Data                                | Where                                                                                                                                                                                        | How long                                    |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| One-to-one video and sound          | Never reaches the MoriTV server. A TURN server relays it encrypted.                                                                                                                          | Not kept                                    |
-| Group and broadcast video and sound | Passes through the LiveKit server, which could see it. Nothing is recorded.                                                                                                                  | Not kept                                    |
-| Date of birth                       | Never sent. A failed check keeps the date the person turns 18, in their browser.                                                                                                             | Until then                                  |
-| Messages                            | Server memory, the first 50 and last 150 of a chat, or of each person in a room                                                                                                              | Ten minutes after the chat, unless reported |
-| Reports                             | `moderation.json`: reason, note, those messages (left out when one address sends very many reports about another), and for each person a random device id and a keyed hash of the IP address | 90 days                                     |
+| Data                                | Where                                                                                                                                                                                                                | How long                                    |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| One-to-one video and sound          | Never reaches the MoriTV server. A TURN server relays it encrypted.                                                                                                                                                  | Not kept                                    |
+| Group and broadcast video and sound | Passes through the LiveKit server, which could see it. Nothing is recorded.                                                                                                                                          | Not kept                                    |
+| Location                            | The browser turns your position into one of eleven areas, and sends only that. The server looks up the country of your IP address in a file of its own and asks no other service. Both are shown to people you meet. | Server memory, until you leave              |
+| Blurred still                       | While a one-to-one call connects, 20 by 15 dots of colour from your camera pass through the server to the other person, once per call. The server refuses anything bigger.                                           | Not kept                                    |
+| Date of birth                       | Never sent. A failed check keeps the date the person turns 18, in their browser.                                                                                                                                     | Until then                                  |
+| Messages                            | Server memory, the first 50 and last 150 of a chat, or of each person in a room                                                                                                                                      | Ten minutes after the chat, unless reported |
+| Reports                             | `moderation.json`: reason, note, those messages (left out when one address sends very many reports about another), and for each person a random device id and a keyed hash of the IP address                         | 90 days                                     |
 
 Your web server or hosting company may keep its own logs.
 

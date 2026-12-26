@@ -4,6 +4,24 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- The flag of the country each person connects from. In Mauritius it comes with their part of the island, such as "North" or "Centre", if they let the browser share their location. The exact position never leaves their device
+- A blurred still of the other person while the call connects
+
+### Changed
+
+- You are on the left and the other person is on the right, near the middle of the screen
+- Stop hangs up and waits on the call screen. Press Start to go on, or Leave for the front page
+- The microphone and camera buttons are icons
+- A plainer look for the whole app, and the full logo on the front page
+- The district picker is gone, because the area now comes from the real location
+
+### Good to know
+
+- The first time, the browser asks for the location as well as the camera. Chat works without it.
+- The country comes from the free DB-IP list. It can be wrong, and a VPN changes it.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

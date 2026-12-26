@@ -25,20 +25,24 @@
     "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
+    "@fontsource-variable/rubik": "^6.0.0",
+    "@ip-location-db/dbip-country-mmdb": "^2.3.2026060120",
     "@tensorflow/tfjs": "^4.22.0",
     "@tensorflow/tfjs-backend-wasm": "^4.22.0",
     "livekit-client": "^2.26.3",
     "livekit-server-sdk": "^2.21.0",
+    "mmdb-lib": "^3.0.5",
     "nsfwjs": "^4.4.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@material-symbols/svg-400": "^0.51.0",
     "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "@types/ws": "^8.18.2",
     "eslint": "^10.17.0",
+    "flag-icons": "^7.10.0",
     "globals": "^17.15.1",
     "prettier": "^3.10.3",
     "typescript": "6.0",
