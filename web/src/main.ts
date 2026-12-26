@@ -74,10 +74,7 @@ const showDevices = [
   deviceButton($<HTMLButtonElement>('cam'), 'cam', () => media),
 ];
 
-const ageGate = createAgeGate(t, () => {
-  joinError.textContent = '';
-  $('lobby-note').textContent = t('agePassed');
-});
+const ageGate = createAgeGate(t);
 
 const spaces = new SpaceView({
   t,
@@ -224,7 +221,6 @@ async function addRegion(profile: Profile, finding: Promise<Region | null> | nul
 
 async function start() {
   joinError.textContent = '';
-  $('lobby-note').textContent = '';
   const ageProblem = ageGate.check();
   if (ageProblem) return void (joinError.textContent = t(ageProblem));
 

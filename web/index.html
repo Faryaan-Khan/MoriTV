@@ -74,7 +74,6 @@
         </label>
         <p id="where" class="note" data-t="regionHint"></p>
         <p id="join-error" class="error" role="alert"></p>
-        <button id="prove-age" type="button" hidden data-t="proveAge"></button>
         <p id="lobby-note" role="status"></p>
         <button id="report-last" type="button" hidden data-t="reportLast"></button>
         <details class="past" hidden>
@@ -212,20 +211,6 @@
           <button id="block" value="block" formnovalidate data-t="blockOnly"></button>
           <button class="danger" value="report" data-t="sendReport"></button>
         </div>
-      </form>
-    </dialog>
-
-    <dialog id="age-check">
-      <h2 tabindex="-1" autofocus data-t="ageTitle"></h2>
-      <p data-t="ageHow"></p>
-      <p data-t="ageLimits"></p>
-      <div class="screen age-view" hidden>
-        <video id="age-video" playsinline muted></video>
-      </div>
-      <p id="age-status" role="status"></p>
-      <form method="dialog" class="actions">
-        <button data-t="close"></button>
-        <button id="age-begin" class="primary" type="button" data-t="ageBegin"></button>
       </form>
     </dialog>
 

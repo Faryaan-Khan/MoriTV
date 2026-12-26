@@ -57,6 +57,6 @@ Fixing a Kreol sentence helps as much as fixing code. Start with the [contributi
 
 ## Credits
 
-Made by [Faryaan Khan](https://github.com/Faryaan-Khan). The matching rules follow [omigo](https://github.com/gnuns/omigo) by Gabriel Nunes (MIT). The video check uses [NSFWJS](https://github.com/infinitered/nsfwjs) (MIT) and [TensorFlow.js](https://github.com/tensorflow/tfjs) (Apache 2.0), and the face check [face-api](https://github.com/vladmandic/face-api) (MIT). Group rooms and broadcasts run on [LiveKit](https://github.com/livekit/livekit) (Apache 2.0). Countries come from [DB-IP](https://db-ip.com) (CC BY 4.0), flags from [flag-icons](https://github.com/lipis/flag-icons) (MIT) and icons from [Material Symbols](https://github.com/google/material-design-icons) (Apache 2.0). The typeface is [Rubik](https://github.com/googlefonts/rubik) (OFL).
+Made by [Faryaan Khan](https://github.com/Faryaan-Khan). The matching rules follow [omigo](https://github.com/gnuns/omigo) by Gabriel Nunes (MIT). The video check uses [NSFWJS](https://github.com/infinitered/nsfwjs) (MIT) and [TensorFlow.js](https://github.com/tensorflow/tfjs) (Apache 2.0). Group rooms and broadcasts run on [LiveKit](https://github.com/livekit/livekit) (Apache 2.0). Countries come from [DB-IP](https://db-ip.com) (CC BY 4.0), flags from [flag-icons](https://github.com/lipis/flag-icons) (MIT) and icons from [Material Symbols](https://github.com/google/material-design-icons) (Apache 2.0). The typeface is [Rubik](https://github.com/googlefonts/rubik) (OFL).
 
 [MIT licence](LICENSE)

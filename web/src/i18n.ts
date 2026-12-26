@@ -18,21 +18,6 @@ const en = {
   tooRecent: 'That date is too recent to be your date of birth. Check the year.',
   blocked:
     'This browser remembers a date of birth under 18, and MoriTV is only for people aged 18 or over.',
-  proveAge: 'I am 18 or over',
-  ageTitle: 'Show that you are 18 or over',
-  ageHow:
-    'Your camera looks at your face for a few seconds, and this device guesses your age. No picture is saved or sent.',
-  ageLimits:
-    'The guess can be years off, so it only accepts people who look 25 or older. If it says no, you can try again after a day.',
-  ageBegin: 'Check my face',
-  ageLoading: 'Getting the check ready…',
-  ageLooking: 'Look at the camera and stay still…',
-  ageNoFace:
-    'We cannot see one clear face. Come closer, find some light, and be alone in the picture.',
-  ageNoCamera: 'The check needs your camera. Allow it in your browser, then try again.',
-  ageRefused: 'The check could not tell that you are 18 or over. You can try again after a day.',
-  ageFailed: 'The check did not work on this device. Try again, or use another browser.',
-  agePassed: 'Thank you. Enter your date of birth again, and check the year.',
   noCamera: 'MoriTV needs your camera and microphone. Allow them in your browser, then try again.',
   you: 'You',
   mic: 'Mic',
@@ -141,24 +126,6 @@ const fr: Record<Text, string> = {
   tooRecent: 'Cette date est trop récente pour être votre date de naissance. Vérifiez l’année.',
   blocked:
     'Ce navigateur a retenu une date de naissance de moins de 18 ans, et MoriTV est réservé aux personnes de 18 ans et plus.',
-  proveAge: 'J’ai 18 ans ou plus',
-  ageTitle: 'Montrez que vous avez 18 ans ou plus',
-  ageHow:
-    'Votre caméra regarde votre visage quelques secondes, et cet appareil devine votre âge. Aucune image n’est conservée ni envoyée.',
-  ageLimits:
-    'Le résultat peut se tromper de plusieurs années. Il n’accepte donc que les personnes qui paraissent 25 ans ou plus. S’il dit non, vous pourrez réessayer après un jour.',
-  ageBegin: 'Vérifier mon visage',
-  ageLoading: 'Préparation de la vérification…',
-  ageLooking: 'Regardez la caméra sans bouger…',
-  ageNoFace:
-    'Nous ne voyons pas un seul visage bien net. Rapprochez-vous, trouvez de la lumière et soyez seul à l’image.',
-  ageNoCamera:
-    'La vérification a besoin de votre caméra. Autorisez-la dans votre navigateur, puis réessayez.',
-  ageRefused:
-    'La vérification n’a pas pu établir que vous avez 18 ans ou plus. Vous pourrez réessayer après un jour.',
-  ageFailed:
-    'La vérification n’a pas fonctionné sur cet appareil. Réessayez, ou prenez un autre navigateur.',
-  agePassed: 'Merci. Entrez à nouveau votre date de naissance et vérifiez l’année.',
   noCamera:
     'MoriTV a besoin de votre caméra et de votre micro. Autorisez-les dans le navigateur, puis réessayez.',
   you: 'Vous',
@@ -268,23 +235,6 @@ const mfe: Record<Text, string> = {
   tooRecent: 'Sa dat-la tro resan pou to dat nesans. Verifie lane.',
   blocked:
     'Sa brawzer-la rapel enn dat nesans anba 18 an, ek MoriTV zis pou dimounn ki ena 18 an ouswa plis.',
-  proveAge: 'Mo ena 18 an ouswa plis',
-  ageTitle: 'Montre ki to ena 18 an ouswa plis',
-  ageHow:
-    'To kamera get to figir detrwa segonn, ek to laparey devine to laz. Nou pa gard ek nou pa avoy okenn foto.',
-  ageLimits:
-    'Li kapav tronp li par plizir lane, alor li aksepte zis dimounn ki paret 25 an ouswa plis. Si li dir non, to kapav reseye apre enn zour.',
-  ageBegin: 'Get mo figir',
-  ageLoading: 'Pe prepar verifikasion…',
-  ageLooking: 'Get kamera ek pa bouze…',
-  ageNoFace:
-    'Nou pa trouv enn sel figir kler. Vinn pli pre, rod lalimier, ek res tousel dan zimaz.',
-  ageNoCamera: 'Verifikasion-la bizin to kamera. Permet li dan to brawzer, apre reseye.',
-  ageRefused:
-    'Verifikasion-la pa finn kapav dir ki to ena 18 an ouswa plis. To kapav reseye apre enn zour.',
-  ageFailed:
-    'Verifikasion-la pa finn marse lor sa laparey-la. Reseye, ouswa servi enn lot brawzer.',
-  agePassed: 'Mersi. Met to dat nesans ankor, ek verifie lane.',
   noCamera: 'MoriTV bizin to kamera ek to mikro. Permet zot dan to brawzer, apre reseye.',
   you: 'Twa',
   mic: 'Mikro',

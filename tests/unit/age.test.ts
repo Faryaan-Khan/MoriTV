@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { adultOn, ageOn, isSlip, looksAdult } from '../../web/src/age.ts';
+import { adultOn, ageOn, isSlip } from '../../web/src/age.ts';
 
 it('finds the 18th birthday', () => {
   expect(adultOn('2008-12-25')).toEqual(new Date(2026, 11, 25));
@@ -24,11 +24,4 @@ it('takes the birthday of a small child for a slip, and that of a schoolchild fo
   expect(isSlip(adultOn('2021-12-27')!, now)).toBe(true);
   expect(isSlip(adultOn('2021-12-26')!, now)).toBe(false);
   expect(isSlip(adultOn('2012-05-03')!, now)).toBe(false);
-});
-
-it('goes by the middle guess, and only accepts a face that looks well over 18', () => {
-  expect(looksAdult([31, 26, 25, 12, 40])).toBe(true);
-  expect(looksAdult([24, 24, 24, 60, 60])).toBe(false);
-  expect(looksAdult([24, 26])).toBe(false);
-  expect(looksAdult([])).toBe(false);
 });

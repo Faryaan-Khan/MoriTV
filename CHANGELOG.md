@@ -6,7 +6,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
-- Adults who typed the wrong date of birth can undo the block with a face check. It runs on their device, sends nothing, and accepts people who look 25 or older. [What it cannot do](https://github.com/Faryaan-Khan/MoriTV/blob/main/docs/SAFETY.md#what-it-cannot-do)
 - Your age shows under the date of birth, so a wrong year is easy to spot
 
 ### Fixed

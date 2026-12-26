@@ -1,11 +1,6 @@
 const ADULT_AGE = 18;
 /** Nobody this young types a date, so it is a slip and not an answer. */
 const YOUNGEST = 5;
-/**
- * Guessing an age from a face is often years off. So a face has to look clearly older than 18
- * before it counts, like the "Challenge 25" rule in shops.
- */
-const MUST_LOOK = 25;
 
 function parse(birthday: string): [y: number, m: number, d: number] | null {
   const [y, m, d] = birthday.split('-').map(Number);
@@ -35,11 +30,4 @@ export function ageOn(birthday: string, now: Date): number | null {
 export function isSlip(adult: Date, now: Date): boolean {
   const years = ADULT_AGE - YOUNGEST;
   return adult > new Date(now.getFullYear() + years, now.getMonth(), now.getDate());
-}
-
-/** Whether these guesses, one for each look at the same face, are enough to call it adult. */
-export function looksAdult(guesses: number[]): boolean {
-  const sorted = guesses.toSorted((a, b) => a - b);
-  const middle = sorted[Math.floor((sorted.length - 1) / 2)];
-  return middle !== undefined && middle >= MUST_LOOK;
 }

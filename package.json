@@ -29,7 +29,6 @@
     "@ip-location-db/dbip-country-mmdb": "^2.3.2026060120",
     "@tensorflow/tfjs": "^4.22.0",
     "@tensorflow/tfjs-backend-wasm": "^4.22.0",
-    "@vladmandic/face-api": "^1.7.15",
     "livekit-client": "^2.26.3",
     "livekit-server-sdk": "^2.21.0",
     "mmdb-lib": "^3.0.5",
