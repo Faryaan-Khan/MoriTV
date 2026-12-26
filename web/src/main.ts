@@ -250,6 +250,12 @@ async function start() {
   }
   await addRegion(profile, finding);
   button.disabled = false;
+  // The device can go away during that wait, before anyone listens for it.
+  if (media.getTracks().some((track) => track.readyState === 'ended')) {
+    media.getTracks().forEach((track) => track.stop());
+    media = null;
+    return void (joinError.textContent = t('noCamera'));
+  }
   for (const track of media.getTracks()) {
     // Only fires when the device goes away, not when we stop the track ourselves.
     track.addEventListener('ended', () => leave(t('noCamera')));

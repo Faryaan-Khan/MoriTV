@@ -141,6 +141,26 @@ test('the microphone and camera buttons are icons with names, and say when they 
   await expect(page.getByRole('button', { name: 'Caméra' })).toBeVisible();
 });
 
+test('a camera that goes away while the location is being found does not join', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      const stream = await real(constraints);
+      stream.getVideoTracks()[0]!.stop();
+      return stream;
+    };
+  });
+  await page.goto('/');
+  await page.locator('#ui-lang').selectOption('en');
+  await page.locator('#birthday').fill('1995-03-12');
+  await page.locator('#agree').check();
+  await page.getByRole('button', { name: 'Start video chat' }).click();
+  await expect(page.getByRole('alert')).toContainText('needs your camera');
+  await expect(page.locator('#room')).toBeHidden();
+});
+
 test('strangers stay blurred until tapped when the video check cannot load', async ({
   browser,
 }) => {

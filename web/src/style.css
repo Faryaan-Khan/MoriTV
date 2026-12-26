@@ -291,8 +291,12 @@ video {
 }
 video.covered,
 .backdrop.person {
-  filter: blur(32px) brightness(0.8);
+  filter: blur(40px) brightness(0.6);
   transform: scale(1.15);
+}
+/* A few hundred dots hide everything already, so this one can be lighter. */
+.backdrop.person {
+  filter: blur(32px) brightness(0.8);
 }
 .backdrop.gone {
   opacity: 0;
