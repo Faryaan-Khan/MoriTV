@@ -1,3 +1,4 @@
+import { pulse } from './motion.ts';
 import mic from '@material-symbols/svg-400/rounded/mic-fill.svg?raw';
 import micOff from '@material-symbols/svg-400/rounded/mic_off-fill.svg?raw';
 import cam from '@material-symbols/svg-400/rounded/videocam-fill.svg?raw';
@@ -25,14 +26,16 @@ export function deviceButton(
   const show = () => {
     const enabled = track()?.enabled ?? true;
     button.setAttribute('aria-pressed', String(enabled));
-    button.innerHTML = enabled ? on : off;
-    button.firstElementChild!.setAttribute('aria-hidden', 'true');
   };
   button.addEventListener('click', () => {
     const current = track();
     if (current) current.enabled = !current.enabled;
     show();
+    pulse(button);
   });
+  // Both icons are always there, so that one can fade into the other.
+  button.innerHTML = on + off;
+  for (const icon of button.children) icon.setAttribute('aria-hidden', 'true');
   show();
   return show;
 }

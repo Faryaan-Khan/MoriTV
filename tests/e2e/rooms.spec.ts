@@ -64,7 +64,7 @@ test('three people meet in a group room, and a block hides two of them from each
   await expect(c.locator('#lobby .past button')).toHaveCount(2);
   await c.locator('#lobby .past').getByRole('button', { name: aName }).click();
   await c.getByRole('button', { name: 'Just block' }).click();
-  await expect(c.locator('#lobby-note')).toContainText('You will not meet this person again');
+  await expect(c.locator('#lobby-note')).toContainText('you will not meet this person again');
   await expect(c.locator('#lobby .past button')).toHaveCount(1);
   for (const p of [a, b, c]) await p.close();
 });

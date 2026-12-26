@@ -256,7 +256,7 @@ export class SpaceView {
           live.langs.map((l) => LANG_NAMES[l]).join(', '),
           ...(live.from ? [this.#page.originName(live.from)] : []),
         ];
-        button.append(element('small', '', facts.join(' · ')));
+        button.append(element('small', '', facts.join(', ')));
         button.addEventListener('click', () => this.#watch(live.id));
         const item = element('li');
         item.append(button);
@@ -381,7 +381,7 @@ export class SpaceView {
     title.dataset.viewers = String(viewers);
     title.querySelector('b')!.textContent = info?.title ?? '';
     title.querySelector('span')!.textContent =
-      `${this.#page.t('onAir')} · ${viewers} ${this.#page.t('viewers')}`;
+      `${this.#page.t('onAir')}, ${viewers} ${this.#page.t('viewers')}`;
   }
 
   /** The person is named by id, so a report cannot land on whoever comes next. */

@@ -16,6 +16,7 @@ import { createBackdrop, takePreview } from './backdrop.ts';
 import { deviceButton } from './devices.ts';
 import { INTEREST_NAMES, LANG_NAMES, REASON_NAMES, RULES, TEXT, type Text } from './i18n.ts';
 import { accuseOnce, type Accusation, type Target } from './link.ts';
+import { openFrom, pulse } from './motion.ts';
 import { originLabel, originName } from './origin.ts';
 import { findRegion, notForever } from './region.ts';
 import { Session, canReport, type Matched, type PastMatch, untilTooLate } from './session.ts';
@@ -50,6 +51,7 @@ const REMATCH_DELAY_MS = 1_500;
 let lang: Lang = 'mfe';
 let session: Session | null = null;
 let media: MediaStream | null = null;
+let previewRetry: number | undefined;
 let rematch = 0;
 let paused = false;
 /** The country this visitor connects from, if the server can tell. */
@@ -68,7 +70,7 @@ const veil = createVeil(remote, reveal, (label) => {
   reveal.textContent = t(label);
 });
 
-const backdrop = createBackdrop($<HTMLCanvasElement>('backdrop'));
+const backdrop = createBackdrop($('seeker'), $<HTMLCanvasElement>('backdrop'));
 const showDevices = [
   deviceButton($<HTMLButtonElement>('mic'), 'mic', () => media),
   deviceButton($<HTMLButtonElement>('cam'), 'cam', () => media),
@@ -129,6 +131,7 @@ function setLang(next: Lang) {
 
   chips($('langs'), LANG_NAMES, LANGS);
   chips($('interests'), INTEREST_NAMES[next], INTERESTS);
+  showLiked();
 
   $('reasons').replaceChildren(
     ...REPORT_REASONS.map((reason) => {
@@ -169,6 +172,7 @@ function restore() {
       input.checked = (list as string[]).includes(input.value);
     }
   }
+  showLiked();
 }
 
 /** Null when this person may not come in. Someone who fails cannot just try another date. */
@@ -196,11 +200,21 @@ async function openCamera(video: MediaTrackConstraints): Promise<MediaStream | n
 
 const mode = () => (values($('modes'))[0] ?? 'one') as 'one' | SpaceMode;
 
-function showMode() {
+const showMode = () =>
+  showStart(({ one: 'start', group: 'startGroup', live: 'startLive' } as const)[mode()]);
+
+/** The button itself says what is happening, from the moment it is pressed. */
+function showStart(key: Text) {
   const button = $('start');
-  button.dataset.t = ({ one: 'start', group: 'startGroup', live: 'startLive' } as const)[mode()];
-  button.textContent = t(button.dataset.t as Text);
+  button.dataset.t = key;
+  button.textContent = t(key);
 }
+
+function showLiked() {
+  const names = values($('interests')).map((i) => INTEREST_NAMES[lang][i as Interest]);
+  $('liked').textContent = names.join(', ');
+}
+$('interests').addEventListener('change', showLiked);
 $('modes').addEventListener('change', showMode);
 
 const readProfile = (): Profile => ({
@@ -210,9 +224,8 @@ const readProfile = (): Profile => ({
 
 async function addRegion(profile: Profile, finding: Promise<Region | null> | null) {
   if (!finding) return;
-  $('lobby-note').textContent = t('locating');
+  showStart('locating');
   const region = await notForever(finding);
-  $('lobby-note').textContent = '';
   if (region) profile.region = region;
 }
 
@@ -230,11 +243,13 @@ async function start() {
   button.disabled = true;
   $('lobby-note').textContent = '';
   // Both questions at once, so nobody waits for one and then the other.
+  if (chosen !== 'live') showStart('openingCamera');
   const finding = country === null || country === 'MU' ? findRegion() : null;
   if (chosen !== 'one') {
     await addRegion(profile, finding);
     const started = await spaces.start(chosen, profile);
     button.disabled = false;
+    showMode();
     if (started) lobby.hidden = true;
     else joinError.textContent = t('noCamera');
     return;
@@ -246,10 +261,12 @@ async function start() {
   });
   if (!media) {
     button.disabled = false;
+    showMode();
     return void (joinError.textContent = t('noCamera'));
   }
   await addRegion(profile, finding);
   button.disabled = false;
+  showMode();
   // The device can go away during that wait, before anyone listens for it.
   if (media.getTracks().some((track) => track.readyState === 'ended')) {
     media.getTracks().forEach((track) => track.stop());
@@ -267,7 +284,7 @@ async function start() {
   room.hidden = false;
   setPaused(false);
   setStatus('searching');
-  backdrop.snow(true);
+  backdrop.empty();
   void prepareVideoCheck();
   session = new Session(profile, media, events, lastPerson);
   setLastPerson(null);
@@ -351,7 +368,7 @@ function clearStranger() {
   remote.srcObject = null;
   strangerOrigin = null;
   showTags();
-  backdrop.snow(!paused);
+  backdrop.empty();
 }
 
 function showTags() {
@@ -371,11 +388,13 @@ function next() {
   showReport();
 }
 
-function sendPreview() {
+/** Tries again for a few seconds, as a camera that has just started shows nothing at first. */
+function sendPreview(triesLeft = 20) {
+  clearTimeout(previewRetry);
   const pixels = takePreview(local);
-  if (pixels) return session?.preview(pixels);
-  // The camera has only just started. Session drops this if there is no match by then.
-  local.addEventListener('loadeddata', sendPreview, { once: true });
+  // Session drops this if there is no match by then.
+  if (pixels) session?.preview(pixels);
+  else if (triesLeft) previewRetry = window.setTimeout(sendPreview, 200, triesLeft - 1);
 }
 
 const bannedText = (until: number) =>
@@ -462,15 +481,19 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !e.isComposing && session && !document.querySelector('dialog[open]'))
     next();
 });
-$<HTMLFormElement>('chat-form').addEventListener('submit', (e) => {
+const chatForm = $<HTMLFormElement>('chat-form');
+chatForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const text = chatText.value.trim();
   if (!text || !session?.chat(text)) return;
   say(text, 'me');
+  pulse(chatForm.querySelector('button')!);
   chatText.value = '';
 });
 for (const button of document.querySelectorAll<HTMLElement>('[data-open]')) {
-  button.addEventListener('click', () => $<HTMLDialogElement>(button.dataset.open!).showModal());
+  button.addEventListener('click', () =>
+    openFrom($<HTMLDialogElement>(button.dataset.open!), button),
+  );
 }
 
 /** Who the form is about is fixed when it opens, because people come and go meanwhile. */
@@ -484,7 +507,7 @@ function openReport(current: Target | null, previous: Target | null) {
   // With two possible people, make the choice explicit: a guess could hit the wrong one.
   const who = $<HTMLFieldSetElement>('who');
   who.hidden = who.disabled = !(current && previous);
-  reportDialog.showModal();
+  openFrom(reportDialog, document.activeElement);
 }
 reportButton.addEventListener('click', () => {
   if (!session) return;

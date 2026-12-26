@@ -218,12 +218,26 @@ small {
   cursor: pointer;
 }
 .chips label:has(:checked) {
-  background: #fff3b0;
+  background: var(--yellow);
   border-color: #b89a00;
+  color: #1c1e24;
 }
 .chips label:has(:focus-visible) {
   outline: 3px solid #4d90fe;
   outline-offset: 2px;
+}
+summary {
+  cursor: pointer;
+}
+#likes summary {
+  font-weight: 500;
+}
+#likes .chips {
+  margin-top: 0.5rem;
+}
+#liked {
+  font-weight: 400;
+  color: var(--muted);
 }
 .check {
   display: flex;
@@ -290,20 +304,70 @@ video {
   transition: filter 0.4s;
 }
 video.covered,
-.backdrop.person {
+.backdrop {
   filter: blur(40px) brightness(0.6);
   transform: scale(1.15);
 }
 /* A few hundred dots hide everything already, so this one can be lighter. */
-.backdrop.person {
+.backdrop {
   filter: blur(32px) brightness(0.8);
+  /* Like an old TV, the picture opens up from a line in the middle. */
+  animation: switch-on 0.35s ease-out;
+}
+@keyframes switch-on {
+  from {
+    clip-path: inset(49.5% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
 }
 .backdrop.gone {
   opacity: 0;
   transition: opacity 0.4s;
 }
-.paused .backdrop {
-  opacity: 0.35;
+.seeker {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding-bottom: 4rem;
+  background: var(--panel);
+}
+.seeker svg {
+  width: 9rem;
+  height: 9rem;
+}
+.seeker .pupils {
+  animation: look-around 4s ease-in-out infinite;
+}
+@keyframes look-around {
+  0%,
+  20% {
+    transform: translateX(-22px);
+  }
+  32%,
+  58% {
+    transform: translateX(22px);
+  }
+  68%,
+  82% {
+    transform: translateY(14px);
+  }
+  100% {
+    transform: translateX(-22px);
+  }
+}
+.paused .seeker svg {
+  opacity: 0.5;
+}
+.paused .pupils {
+  animation: none;
+  transform: translateY(16px);
+}
+.seeker:not([hidden]) ~ .status {
+  top: calc(50% + 4rem);
+  background: none;
 }
 .status {
   position: absolute;
@@ -380,9 +444,20 @@ video.covered,
   background: rgb(0 0 0 / 0.8);
 }
 .devices svg {
+  grid-area: 1 / 1;
   width: 1.5rem;
   height: 1.5rem;
   fill: #fff;
+  transition:
+    opacity 0.2s,
+    filter 0.2s,
+    scale 0.2s;
+}
+.devices [aria-pressed='true'] svg:last-child,
+.devices [aria-pressed='false'] svg:first-child {
+  opacity: 0;
+  filter: blur(4px);
+  scale: 0.6;
 }
 .devices [aria-pressed='false'],
 .devices [aria-pressed='false']:hover {
@@ -393,8 +468,6 @@ video.covered,
   display: grid;
   grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   min-height: 0;
-  border-radius: 4px;
-  background: var(--panel);
 }
 .log {
   overflow-y: auto;
@@ -467,9 +540,8 @@ kbd {
   z-index: 1;
   top: 0.6rem;
   right: 0.6rem;
-  padding: 0.25rem 0.7rem;
+  padding: 0.5rem 0.9rem;
   background: rgb(0 0 0 / 0.6);
-  font-size: 0.9rem;
 }
 /* In a group the tiles can be narrow, so keep the button away from the name. */
 #space.group .tile-report {
@@ -500,7 +572,6 @@ kbd {
   color: #ff8a8a;
 }
 .past summary {
-  cursor: pointer;
   color: var(--muted);
 }
 .past .chips {
@@ -550,13 +621,8 @@ kbd {
 #lives form {
   display: grid;
   gap: 1rem;
-  padding: 1.5rem;
-  border-radius: 4px;
-  border: 1px solid var(--line);
 }
 #lives-list {
-  display: grid;
-  gap: 0.75rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -564,7 +630,10 @@ kbd {
 #lives-list button {
   display: grid;
   width: 100%;
-  padding: 1rem 1.2rem;
+  padding: 0.8rem 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: none;
   text-align: left;
   font-size: 1.15rem;
   overflow-wrap: anywhere;
@@ -587,6 +656,7 @@ dialog::backdrop {
 }
 dialog h2 {
   margin: 0 0 0.75rem;
+  outline: none;
 }
 dialog li + li {
   margin-top: 0.5rem;
@@ -654,6 +724,18 @@ dd {
   }
   .controls button {
     padding: 0.75rem 0.9rem;
+  }
+}
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  button,
+  select,
+  input:not([type='checkbox'], [type='radio']),
+  .chips label,
+  summary,
+  footer a {
+    min-height: 2.75rem;
+    align-content: center;
   }
 }
 @media (hover: none) {
