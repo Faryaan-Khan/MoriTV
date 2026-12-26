@@ -20,7 +20,8 @@ describe('regionAt', () => {
   it.each([
     ['Saint-Denis, Réunion', -20.88, 55.45],
     ['Paris', 48.857, 2.352],
-  ])('knows that %s is not in Mauritius', (_, lat, lon) => {
+    ['Agaléga, where too few people live to name it', -10.4, 56.6],
+  ])('names no area for %s', (_, lat, lon) => {
     expect(regionAt(lat, lon)).toBeNull();
   });
 });
