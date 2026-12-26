@@ -343,7 +343,8 @@ describe('Moderation storage', () => {
     expect(send(3_600_000)).not.toBe('full');
   });
 
-  it('keeps real reports through a flood from the same address', () => {
+  // It writes the whole file 1,200 times, which takes over 5 seconds on a slow disk.
+  it('keeps real reports through a flood from the same address', { timeout: 30_000 }, () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const chat = [{ from: 'accused' as const, text: 'hey' }];
     const send = (device: string, accusedIp: string, lastedMs: number) =>

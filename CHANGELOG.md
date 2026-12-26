@@ -4,6 +4,19 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- While you wait, the MoriTV television looks around for someone, instead of TV snow
+- Interests are folded away on the front page, so the form is shorter
+- The Start button says what it is doing while the camera and the location are being found
+- Dialogs open from the button you pressed, and buttons answer a press at once
+- Bigger buttons on touch screens, fewer boxes, and plainer sentences in all three languages
+
+### Fixed
+
+- The blurred still was black when the other person's camera had only just started
+- The rules opened scrolled to the bottom
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

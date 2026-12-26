@@ -36,7 +36,8 @@ One Node.js process serves the web app and a WebSocket at `/ws`. There is no dat
 | `web/src/space.ts`, `space-view.ts` | Group rooms and broadcasts, and their screens                              |
 | `web/src/guard.ts`, `veil.ts`       | The on-device video check, and the blur it controls                        |
 | `web/src/region.ts`, `origin.ts`    | The part of the island from the browser's location, and the flags          |
-| `web/src/backdrop.ts`               | TV snow, and the blurred still shown until a call connects                 |
+| `web/src/backdrop.ts`               | The TV that looks for someone, and the blurred still until a call connects |
+| `web/src/motion.ts`                 | Small movements that confirm a press                                       |
 | `web/src/main.ts`                   | The interface                                                              |
 | `web/src/i18n.ts`                   | All text, in Kreol, French and English                                     |
 

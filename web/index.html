@@ -59,10 +59,10 @@
           <legend data-t="langs"></legend>
           <div id="langs" class="chips"></div>
         </fieldset>
-        <fieldset>
-          <legend data-t="interests"></legend>
+        <details id="likes">
+          <summary><span data-t="interests"></span> <span id="liked"></span></summary>
           <div id="interests" class="chips"></div>
-        </fieldset>
+        </details>
         <label class="field">
           <span data-t="birthday"></span>
           <input id="birthday" type="date" required min="1900-01-01" autocomplete="bday" />
@@ -96,7 +96,8 @@
         </div>
         <div class="screen stranger">
           <video id="remote" autoplay playsinline></video>
-          <canvas id="backdrop" class="backdrop"></canvas>
+          <div id="seeker" class="seeker"></div>
+          <canvas id="backdrop" class="backdrop" hidden></canvas>
           <p id="status" class="status" role="status"></p>
           <button id="reveal" class="reveal" type="button" hidden data-t="reveal"></button>
           <span id="tag" class="tag" hidden></span>
@@ -215,7 +216,7 @@
 
     <dialog id="rules">
       <form method="dialog">
-        <h2 data-t="rulesTitle"></h2>
+        <h2 tabindex="-1" autofocus data-t="rulesTitle"></h2>
         <ul id="rules-list"></ul>
         <p>
           <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>
@@ -226,7 +227,7 @@
 
     <dialog id="help">
       <form method="dialog">
-        <h2 data-t="helpTitle"></h2>
+        <h2 tabindex="-1" autofocus data-t="helpTitle"></h2>
         <p data-t="helpIntro"></p>
         <dl>
           <dt><a href="tel:999">999</a> / <a href="tel:112">112</a></dt>

@@ -70,7 +70,7 @@ test('stop hangs up and waits here, out of the queue, until start', async ({ bro
   await receivingVideo(b);
 
   await a.getByRole('button', { name: 'Stop' }).click();
-  await expect(a.getByRole('status')).toHaveText('You stopped. Nobody can see or hear you.');
+  await expect(a.getByRole('status')).toHaveText('You stopped, so nobody can see or hear you.');
   await expect(a.locator('#lobby')).toBeHidden();
   const open = () =>
     a.evaluate(
@@ -104,10 +104,12 @@ test('a blurred still stands in until the call connects, then the blurred video'
     RTCPeerConnection.prototype.setRemoteDescription = () => new Promise(() => undefined);
   });
   const a = await visitor(stuck);
-  await expect(a.locator('#backdrop')).toHaveClass('backdrop snow');
+  await expect(a.locator('#seeker')).toBeVisible();
+  await expect(a.locator('#backdrop')).toBeHidden();
   const b = await visitor(browser);
-  await expect(a.getByRole('status')).toHaveText('Found someone. Connecting…');
-  await expect(a.locator('#backdrop')).toHaveClass('backdrop person');
+  await expect(a.getByRole('status')).toHaveText('Connecting you to someone…');
+  await expect(a.locator('#backdrop')).toBeVisible();
+  await expect(a.locator('#seeker')).toBeHidden();
   await expect(a.locator('#backdrop')).toHaveJSProperty('width', 20);
   await expect(a.locator('#backdrop')).toHaveCSS('filter', /blur/);
   await expect(a.locator('#remote')).toHaveClass(/covered/);
@@ -209,7 +211,7 @@ test('a report reaches the person it is about, even after a lost connection', as
     RTCPeerConnection.prototype.setRemoteDescription = () => new Promise(() => undefined);
   });
   const d = await visitor(passerBy);
-  await expect(a.getByRole('status')).toHaveText('Found someone. Connecting…');
+  await expect(a.getByRole('status')).toHaveText('Connecting you to someone…');
   await d.getByRole('button', { name: 'Stop' }).click();
   const c = await visitor(browser);
   await receivingVideo(c);
@@ -220,9 +222,9 @@ test('a report reaches the person it is about, even after a lost connection', as
   await expect(a.locator('#report-dialog')).toBeVisible(); // It asks who first.
   await a.getByLabel('The person before').check();
   dropConnection();
-  await expect(a.getByRole('status')).toHaveText('Connection lost. Trying again…');
+  await expect(a.getByRole('status')).toHaveText('The connection dropped, trying again…');
   await a.getByRole('button', { name: 'Report and block' }).click();
-  await expect(a.locator('#log')).toContainText('You will not meet this person again');
+  await expect(a.locator('#log')).toContainText('you will not meet this person again');
 
   // Someone who left at once can still report from the first page.
   await c.getByRole('button', { name: 'Stop' }).click();
@@ -230,7 +232,7 @@ test('a report reaches the person it is about, even after a lost connection', as
   await c.getByRole('button', { name: 'Report the last person' }).click();
   await c.getByLabel('Spam or advertising').check();
   await c.getByRole('button', { name: 'Report and block' }).click();
-  await expect(c.locator('#lobby-note')).toContainText('You will not meet this person again');
+  await expect(c.locator('#lobby-note')).toContainText('you will not meet this person again');
 
   // B has been waiting on the call screen since Stop, and the ban reaches them there.
   await expect(b.getByRole('alert')).toContainText('cannot use MoriTV until');

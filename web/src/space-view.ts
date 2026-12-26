@@ -15,7 +15,7 @@ export interface Page {
   originName(from: Origin): string;
   originLabel(from: Origin): Node[];
   /** Opens the report form. The page passes what comes of it to `accuse`. */
-  openReport(target: Target): void;
+  openReport(target: Target, button: Element): void;
   openCamera(video: MediaTrackConstraints): Promise<MediaStream | null>;
   online(count: number): void;
   bannedText(until: number): string;
@@ -256,7 +256,7 @@ export class SpaceView {
           live.langs.map((l) => LANG_NAMES[l]).join(', '),
           ...(live.from ? [this.#page.originName(live.from)] : []),
         ];
-        button.append(element('small', '', facts.join(' · ')));
+        button.append(element('small', '', facts.join(', ')));
         button.addEventListener('click', () => this.#watch(live.id));
         const item = element('li');
         item.append(button);
@@ -323,7 +323,7 @@ export class SpaceView {
     report.type = 'button';
     report.dataset.t = 'report';
     report.setAttribute('aria-describedby', `name-${member.id}`);
-    report.addEventListener('click', () => this.#report(member));
+    report.addEventListener('click', () => this.#report(member, report));
     root.append(reveal, report);
     this.#tiles.set(member.id, { root, video, veil });
   }
@@ -381,14 +381,14 @@ export class SpaceView {
     title.dataset.viewers = String(viewers);
     title.querySelector('b')!.textContent = info?.title ?? '';
     title.querySelector('span')!.textContent =
-      `${this.#page.t('onAir')} · ${viewers} ${this.#page.t('viewers')}`;
+      `${this.#page.t('onAir')}, ${viewers} ${this.#page.t('viewers')}`;
   }
 
   /** The person is named by id, so a report cannot land on whoever comes next. */
-  #report(member: Member): void {
+  #report(member: Member, button: Element): void {
     const space = this.#info?.space;
     if (!space) return;
-    this.#page.openReport({ space, member: member.id });
+    this.#page.openReport({ space, member: member.id }, button);
   }
 
   #leftBehind(id: string): void {
@@ -413,7 +413,7 @@ export class SpaceView {
         ...recent.map(({ target, name }) => {
           const button = element('button', '', name);
           button.type = 'button';
-          button.addEventListener('click', () => this.#page.openReport(target));
+          button.addEventListener('click', () => this.#page.openReport(target, button));
           return button;
         }),
       );
@@ -427,7 +427,7 @@ export class SpaceView {
       const name = element('button', 'who', who === 'system' ? text : from.name);
       name.type = 'button';
       name.title = this.#page.t('reportPerson');
-      name.addEventListener('click', () => this.#report(from));
+      name.addEventListener('click', () => this.#report(from, name));
       line.append(name);
     }
     if (!from || who !== 'system') line.append(text);
