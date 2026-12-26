@@ -42,7 +42,6 @@ const TOWNS: [lat: number, lon: number, region: Region][] = [
   [-20.22, 57.55, 'centre'], // Moka
   [-20.24, 57.6, 'centre'], // Quartier Militaire
   [-19.7, 63.42, 'rodrigues'],
-  [-10.4, 56.6, 'agalega'],
 ];
 /** Further than this from every one of them is not in Mauritius. */
 const MAX_KM = 30;
