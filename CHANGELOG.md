@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-26
+
 ### Added
 
 - Your age shows under the date of birth, so a wrong year is easy to spot
@@ -149,7 +151,8 @@ The first version: random one-to-one video chat for Mauritius.
 - The Kreol text has not been reviewed by native speakers yet. [You can help](https://github.com/Faryaan-Khan/MoriTV/issues/5).
 - Read [what the safety features can and cannot do](https://github.com/Faryaan-Khan/MoriTV/blob/main/docs/SAFETY.md) before you run a public server.
 
-[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Faryaan-Khan/MoriTV/compare/v0.2.1...v0.3.0
