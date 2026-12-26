@@ -297,7 +297,7 @@ summary {
   height: 100%;
   object-fit: cover;
 }
-#local {
+#local:not(.away) {
   transform: scaleX(-1);
 }
 video {
@@ -453,6 +453,9 @@ video.covered,
     filter 0.2s,
     scale 0.2s;
 }
+.black-camera {
+  max-width: 80%;
+}
 .devices [aria-pressed='true'] svg:last-child,
 .devices [aria-pressed='false'] svg:first-child {
   opacity: 0;
@@ -532,7 +535,7 @@ kbd {
   grid-auto-rows: minmax(0, 1fr);
   grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
 }
-.tiles .mine {
+.tiles .mine:not(.away) {
   transform: scaleX(-1);
 }
 .tile-report {

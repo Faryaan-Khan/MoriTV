@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { brightness, staysDark, withThreeCameras } from './cameras.ts';
 
 async function visitor(from: Browser | BrowserContext, birthday = '1995-03-12'): Promise<Page> {
   const page = await from.newPage();
@@ -141,6 +142,46 @@ test('the microphone and camera buttons are icons with names, and say when they 
   expect(await enabled()).toEqual([false, false]);
   await page.locator('#ui-lang').selectOption('fr');
   await expect(page.getByRole('button', { name: 'Caméra' })).toBeVisible();
+});
+
+test('the actual camera is used, not one made by an app, and can be switched during a call', async ({
+  browser,
+}) => {
+  const page = await (await browser.newContext()).newPage();
+  await withThreeCameras(page);
+  await page.goto('/');
+  await page.locator('#ui-lang').selectOption('en');
+  await page.locator('#birthday').fill('1995-03-12');
+  await page.locator('#agree').check();
+  await page.getByRole('button', { name: 'Start video chat' }).click();
+  const camera = () =>
+    page
+      .locator('#local')
+      .evaluate(
+        (v: HTMLVideoElement) => (v.srcObject as MediaStream | null)?.getVideoTracks()[0]!.label,
+      );
+  await expect.poll(camera).toContain('HP');
+  const other = await visitor(browser);
+  await receivingVideo(other);
+  const light = () => brightness(other.locator('#remote'));
+  expect(await light()).toBeGreaterThan(60);
+
+  await page.getByRole('button', { name: 'Switch camera' }).click();
+  await expect.poll(camera).toContain('USB');
+  await expect(page.locator('.me')).toContainText('This camera shows only black');
+  await expect.poll(light).toBeLessThan(40);
+
+  // A camera that is off stays off when it is switched.
+  const onOff = page.getByRole('button', { name: 'Camera', exact: true });
+  await onOff.click();
+  await page.getByRole('button', { name: 'Switch camera' }).click();
+  await expect.poll(camera).toContain('HP');
+  await staysDark(other.locator('#remote'));
+  await expect(onOff).toHaveAttribute('aria-pressed', 'false');
+  await onOff.click();
+  await expect(page.locator('.me')).not.toContainText('only black');
+  await expect.poll(light).toBeGreaterThan(60);
+  for (const p of [page, other]) await p.context().close();
 });
 
 test('a camera that goes away while the location is being found does not join', async ({

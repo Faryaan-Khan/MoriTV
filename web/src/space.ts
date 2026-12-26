@@ -1,4 +1,4 @@
-import type { Room, VideoQuality } from 'livekit-client';
+import type { LocalVideoTrack, Room, VideoQuality } from 'livekit-client';
 import type {
   LiveSummary,
   Member,
@@ -18,6 +18,8 @@ export interface SpaceEvents {
   lives(list: LiveSummary[]): void;
   joined(info: Joined): void;
   members(members: Member[], viewers: number): void;
+  /** While true, our camera cannot be turned off or changed. */
+  changingCamera(busy: boolean): void;
   /** Null when this person's video stops. */
   video(member: string, stream: MediaStream | null): void;
   chat(from: Member, text: string): void;
@@ -55,6 +57,27 @@ export class SpaceSession {
         events.offline();
       },
     });
+  }
+
+  /**
+   * Sends this camera instead of the one before. LiveKit turns on whatever it is given, so a camera
+   * that is off is not handed over. Call this again when the person turns it on.
+   */
+  async replaceVideo(track: MediaStreamTrack): Promise<void> {
+    const room = this.#room;
+    if (!room || !track.enabled) return;
+    const [publication] = room.localParticipant.videoTrackPublications.values();
+    const sent = publication?.track as LocalVideoTrack | undefined;
+    if (!sent || sent.mediaStreamTrack === track) return;
+    // Turning the camera off in the meantime would be undone, so that has to wait.
+    this.#events.changingCamera(true);
+    try {
+      await sent.replaceTrack(track, true);
+    } catch {
+      if (room === this.#room) this.#lost();
+    } finally {
+      this.#events.changingCamera(false);
+    }
   }
 
   /** Joins a group room, or moves on to another one. */
@@ -144,8 +167,16 @@ export class SpaceSession {
 
   async #connect(info: Joined): Promise<void> {
     // Loaded on demand: one-to-one chat does not need it.
-    const { Room, RoomEvent, VideoPreset, VideoPresets, VideoQuality, setLogLevel } =
-      await import('livekit-client');
+    const {
+      LocalAudioTrack,
+      LocalVideoTrack,
+      Room,
+      RoomEvent,
+      VideoPreset,
+      VideoPresets,
+      VideoQuality,
+      setLogLevel,
+    } = await import('livekit-client');
     if (this.#info !== info) return;
     setLogLevel('warn');
     const room = new Room({ dynacast: true });
@@ -170,8 +201,17 @@ export class SpaceSession {
     this.#sync();
     if (info.role === 'viewer') return;
 
-    for (const track of this.#media?.getTracks() ?? []) {
-      await room.localParticipant.publishTrack(track, {
+    for (const kind of ['audio', 'video'] as const) {
+      const track = this.#media?.getTracks().find((t) => t.kind === kind);
+      if (!track) continue;
+      const wasOff = !track.enabled;
+      const Track = kind === 'audio' ? LocalAudioTrack : LocalVideoTrack;
+      const sent = new Track(track, track.getConstraints(), true);
+      // LiveKit turns every new track on, right after this. Nothing is sent yet, so undo it first.
+      await new Promise((done) => setTimeout(done));
+      if (wasOff) track.enabled = false;
+      if (room !== this.#room) return;
+      await room.localParticipant.publishTrack(sent, {
         // The person can turn the track back on after leaving, so LiveKit must not stop it.
         stopMicTrackOnMute: false,
         videoCodec: 'vp8',
@@ -184,6 +224,9 @@ export class SpaceSession {
       });
       if (room !== this.#room) return;
     }
+    // The camera may have been changed while we were publishing.
+    const camera = this.#media?.getVideoTracks()[0];
+    if (camera) await this.replaceVideo(camera);
   }
 
   /** Has LiveKit send our video only to people our server says are in the room with us. */

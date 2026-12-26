@@ -22,6 +22,10 @@ const en = {
   you: 'You',
   mic: 'Mic',
   cam: 'Camera',
+  switchCamera: 'Switch camera',
+  blackCamera: 'Your camera shows only black. Uncover it, or close other apps that are using it.',
+  blackCameraSwitch:
+    'This camera shows only black. Uncover it, or change camera with the button below.',
   send: 'Send',
   stop: 'Stop',
   report: 'Report',
@@ -131,6 +135,11 @@ const fr: Record<Text, string> = {
   you: 'Vous',
   mic: 'Micro',
   cam: 'Caméra',
+  switchCamera: 'Changer de caméra',
+  blackCamera:
+    'Votre caméra ne montre que du noir. Découvrez-la, ou fermez les autres applications qui l’utilisent.',
+  blackCameraSwitch:
+    'Cette caméra ne montre que du noir. Découvrez-la, ou changez de caméra avec le bouton en bas.',
   send: 'Envoyer',
   stop: 'Arrêter',
   report: 'Signaler',
@@ -239,6 +248,11 @@ const mfe: Record<Text, string> = {
   you: 'Twa',
   mic: 'Mikro',
   cam: 'Kamera',
+  switchCamera: 'Sanz kamera',
+  blackCamera:
+    'To kamera pe montre zis nwar. Get si ena kitsoz lor la, ouswa ferm lezot aplikasion ki pe servi li.',
+  blackCameraSwitch:
+    'Sa kamera la pe montre zis nwar. Get si ena kitsoz lor la, ouswa sanz kamera avek bouton anba.',
   send: 'Avoye',
   stop: 'Arete',
   report: 'Raporte',

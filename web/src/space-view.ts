@@ -1,4 +1,5 @@
 import type { LiveSummary, Member, Origin, Profile, SpaceEnd } from '../../shared/protocol.ts';
+import { openCamera, ownCamera } from './camera.ts';
 import { deviceButton } from './devices.ts';
 import { LANG_NAMES, type Text } from './i18n.ts';
 import { REPORTABLE_FOR_MS, type Accusation, type Target } from './link.ts';
@@ -16,7 +17,6 @@ export interface Page {
   originLabel(from: Origin): Node[];
   /** Opens the report form. The page passes what comes of it to `accuse`. */
   openReport(target: Target, button: Element): void;
-  openCamera(video: MediaTrackConstraints): Promise<MediaStream | null>;
   online(count: number): void;
   bannedText(until: number): string;
   /** Back to the front page, with an optional reason. */
@@ -100,7 +100,7 @@ export class SpaceView {
   async start(mode: SpaceMode, profile: Profile): Promise<boolean> {
     this.#mode = mode;
     if (mode === 'group') {
-      this.#media = await this.#page.openCamera(GROUP_CAMERA);
+      this.#media = await openCamera(GROUP_CAMERA);
       if (!this.#media) return false;
       this.#showSpace('joiningRoom');
     } else {
@@ -119,6 +119,12 @@ export class SpaceView {
       joined: (info) => this.#joined(info),
       members: (members, viewers) => this.#setMembers(members, viewers),
       video: (id, stream) => this.#setVideo(id, stream),
+      changingCamera(busy) {
+        const buttons = '#tiles :is([data-t-label="cam"], .switch-camera)';
+        for (const button of document.querySelectorAll<HTMLButtonElement>(buttons)) {
+          button.disabled = busy;
+        }
+      },
       chat: (from, text) => {
         this.#met.set(from.id, from.name);
         this.#say(text, 'them', from);
@@ -190,7 +196,7 @@ export class SpaceView {
     const title = $<HTMLInputElement>('live-title').value.trim();
     if (!title) return;
     const session = this.#session;
-    const media = await this.#page.openCamera(LIVE_CAMERA);
+    const media = await openCamera(LIVE_CAMERA);
     if (!media) return void ($('lives-error').textContent = this.#page.t('noCamera'));
     if (!session || session !== this.#session) {
       return media.getTracks().forEach((track) => track.stop());
@@ -340,10 +346,23 @@ export class SpaceView {
       button.dataset.tLabel = key;
       button.title = this.#page.t(key);
       button.setAttribute('aria-label', button.title);
-      deviceButton(button, key, () => this.#media);
+      deviceButton(
+        button,
+        key,
+        () => this.#media,
+        // It may have been switched while it was off.
+        (track) => track.kind === 'video' && void this.#session?.replaceVideo(track),
+      );
       devices.append(button);
     }
     root.append(devices);
+    ownCamera({
+      video,
+      media: () => this.#media,
+      t: this.#page.t,
+      switched: (track) => void this.#session?.replaceVideo(track),
+      lost: () => this.stop(this.#page.t('noCamera')),
+    })();
   }
 
   #frame(member: Member, name: string) {

@@ -13,6 +13,7 @@ import {
 } from '../../shared/protocol.ts';
 import { createAgeGate } from './age-gate.ts';
 import { createBackdrop, takePreview } from './backdrop.ts';
+import { openCamera, ownCamera } from './camera.ts';
 import { deviceButton } from './devices.ts';
 import { INTEREST_NAMES, LANG_NAMES, REASON_NAMES, RULES, TEXT, type Text } from './i18n.ts';
 import { accuseOnce, type Accusation, type Target } from './link.ts';
@@ -72,6 +73,16 @@ const backdrop = createBackdrop($('seeker'), $<HTMLCanvasElement>('backdrop'));
 const showDevices = [
   deviceButton($<HTMLButtonElement>('mic'), 'mic', () => media),
   deviceButton($<HTMLButtonElement>('cam'), 'cam', () => media),
+  ownCamera({
+    video: local,
+    media: () => media,
+    t,
+    switched(track) {
+      listenForLoss(track);
+      session?.replaceVideo(track);
+    },
+    lost: () => leave(t('noCamera')),
+  }),
 ];
 
 const ageGate = createAgeGate(t);
@@ -81,7 +92,6 @@ const spaces = new SpaceView({
   originName: (from) => originName(lang, from),
   originLabel: (from) => originLabel(lang, from),
   openReport: (target, button) => openReport(button, target, null),
-  openCamera,
   online: (count) => events.online(count),
   bannedText: (until) => bannedText(until),
   exit(message) {
@@ -176,18 +186,6 @@ function restore() {
   showLiked();
 }
 
-/** The camera and microphone, or null if the person or the device says no. */
-async function openCamera(video: MediaTrackConstraints): Promise<MediaStream | null> {
-  try {
-    return await navigator.mediaDevices.getUserMedia({
-      video,
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
-  } catch {
-    return null;
-  }
-}
-
 const mode = () => (values($('modes'))[0] ?? 'one') as 'one' | SpaceMode;
 
 const showMode = () =>
@@ -263,10 +261,7 @@ async function start() {
     media = null;
     return void (joinError.textContent = t('noCamera'));
   }
-  for (const track of media.getTracks()) {
-    // Only fires when the device goes away, not when we stop the track ourselves.
-    track.addEventListener('ended', () => leave(t('noCamera')));
-  }
+  media.getTracks().forEach(listenForLoss);
   local.srcObject = media;
   for (const show of showDevices) show();
   log.replaceChildren();
@@ -279,6 +274,11 @@ async function start() {
   session = new Session(profile, media, events, lastPerson);
   setLastPerson(null);
   showReport();
+}
+
+/** Only fires when the device goes away, not when we stop the track ourselves. */
+function listenForLoss(track: MediaStreamTrack) {
+  track.addEventListener('ended', () => leave(t('noCamera')));
 }
 
 function setLastPerson(past: PastMatch | null) {
