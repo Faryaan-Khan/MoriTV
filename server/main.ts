@@ -3,7 +3,7 @@ import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 
 const config = loadConfig(process.env);
-const app = createApp(config, resolve(import.meta.dirname, '../dist'));
+const app = await createApp(config, resolve(import.meta.dirname, '../dist'));
 
 app.server.listen(config.port, () => {
   console.log(`MoriTV is on http://localhost:${config.port}`);

@@ -1,4 +1,4 @@
-import type { IceServer, Profile, ServerMessage, Signal } from '../../shared/protocol.ts';
+import type { IceServer, Origin, Profile, ServerMessage, Signal } from '../../shared/protocol.ts';
 import { Link, REPORTABLE_FOR_MS, type Accusation, type Welcome } from './link.ts';
 
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -19,10 +19,14 @@ export const canReport = (past: PastMatch | null): past is PastMatch =>
 
 export interface SessionEvents {
   online(count: number): void;
+  /** What the other person will be told about where we are. */
+  origin(from: Origin | null): void;
   searching(): void;
   matched(info: Matched): void;
   stream(stream: MediaStream): void;
   connected(): void;
+  /** A blurred still of the other person, to show until their video is here. */
+  preview(pixels: string): void;
   chat(text: string): void;
   ended(why: 'left' | 'failed'): void;
   offline(): void;
@@ -53,6 +57,7 @@ export class Session {
   /** Whether the two people in this match have seen or read anything of each other. */
   #met = false;
   #previous: PastMatch | null;
+  #paused = false;
 
   constructor(
     profile: Profile,
@@ -84,8 +89,20 @@ export class Session {
   }
 
   next(): void {
+    this.#paused = false;
     this.#endMatch();
     this.#link.send({ t: 'next' });
+  }
+
+  /** Ends the call and leaves the queue, but stays connected, ready for `next`. */
+  pause(): void {
+    this.#paused = true;
+    this.#endMatch();
+    this.#link.send({ t: 'stop' });
+  }
+
+  preview(pixels: string): void {
+    if (this.#match) this.#link.send({ t: 'preview', match: this.#match, pixels });
   }
 
   chat(text: string): boolean {
@@ -111,7 +128,8 @@ export class Session {
       iceTransportPolicy: msg.relayOnly ? 'relay' : 'all',
     };
     this.#events.online(msg.online);
-    this.next();
+    this.#events.origin(msg.from ?? null);
+    if (!this.#paused) this.next();
   }
 
   #receive(msg: ServerMessage): void {
@@ -119,8 +137,11 @@ export class Session {
       case 'online':
         return this.#events.online(msg.count);
       case 'waiting':
+        if (this.#paused) return;
         return this.#events.searching();
       case 'matched':
+        // It can cross our "stop" on the way. The server ends that match by itself.
+        if (this.#paused) return;
         return this.#startMatch(msg);
       case 'signal': {
         if (msg.match !== this.#match) return;
@@ -137,6 +158,9 @@ export class Session {
         if (msg.match !== this.#match) return;
         this.#met = true;
         return this.#events.chat(msg.text);
+      case 'preview':
+        if (msg.match === this.#match) this.#events.preview(msg.pixels);
+        return;
       case 'ended':
         if (msg.match !== this.#match) return;
         this.#endMatch();

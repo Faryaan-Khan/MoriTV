@@ -56,6 +56,37 @@ function pair(now = 0) {
   return { a, b, match: a.last('matched')!.match };
 }
 
+describe('what people are told about each other', () => {
+  const countries: Record<string, string> = { '1.0.0.1': 'MU', '1.0.0.2': 'FR' };
+  const meet = (ip: string, region?: string) => {
+    hub = new Hub(loadConfig({ SECRET: 'test' }), moderation, null, (ip) => countries[ip] ?? null);
+    const profile = { langs: ['mfe'], interests: [], region };
+    const a = new Person(ip).send({ t: 'hello', adult: true, profile }).send({ t: 'next' });
+    const b = new Person('9.9.9.9').hello().send({ t: 'next' });
+    expect(a.last('welcome')!.from).toEqual(b.last('matched')!.from);
+    return b.last('matched')!.from;
+  };
+
+  it('shows the area in Mauritius, and only the country elsewhere', () => {
+    expect(meet('1.0.0.1', 'north')).toEqual({ country: 'MU', region: 'north' });
+    expect(meet('1.0.0.1')).toEqual({ country: 'MU' });
+    expect(meet('1.0.0.2', 'north')).toEqual({ country: 'FR' });
+    expect(meet('10.0.0.1', 'north')).toEqual({ country: 'MU', region: 'north' });
+    expect(meet('10.0.0.1')).toBeUndefined();
+  });
+
+  it('passes on one blurred still for each match, and only to the other person', () => {
+    const { a, b, match } = pair();
+    const pixels = 'A'.repeat(1200);
+    a.send({ t: 'preview', match, pixels }).send({ t: 'preview', match, pixels });
+    expect(b.inbox.filter((m) => m.t === 'preview')).toEqual([{ t: 'preview', match, pixels }]);
+    expect(a.last('preview')).toBeUndefined();
+    a.send({ t: 'stop' });
+    b.send({ t: 'preview', match, pixels });
+    expect(a.last('preview')).toBeUndefined();
+  });
+});
+
 describe('matching and relaying', () => {
   it('needs a hello before anything else', () => {
     const p = new Person('1.1.1.1').send({ t: 'next' });

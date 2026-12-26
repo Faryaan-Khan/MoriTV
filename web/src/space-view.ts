@@ -1,4 +1,5 @@
-import type { LiveSummary, Member, Place, Profile, SpaceEnd } from '../../shared/protocol.ts';
+import type { LiveSummary, Member, Origin, Profile, SpaceEnd } from '../../shared/protocol.ts';
+import { deviceButton } from './devices.ts';
 import { LANG_NAMES, type Text } from './i18n.ts';
 import { REPORTABLE_FOR_MS, type Accusation, type Target } from './link.ts';
 import { SpaceSession, type Joined } from './space.ts';
@@ -11,7 +12,8 @@ export type SpaceMode = 'group' | 'live';
 /** What this view borrows from the rest of the page. */
 export interface Page {
   t(key: Text): string;
-  placeName(place: Place): string;
+  originName(from: Origin): string;
+  originLabel(from: Origin): Node[];
   /** Opens the report form. The page passes what comes of it to `accuse`. */
   openReport(target: Target): void;
   openCamera(video: MediaTrackConstraints): Promise<MediaStream | null>;
@@ -252,7 +254,7 @@ export class SpaceView {
         const facts = [
           `${live.viewers} ${this.#page.t('viewers')}`,
           live.langs.map((l) => LANG_NAMES[l]).join(', '),
-          ...(live.place ? [this.#page.placeName(live.place)] : []),
+          ...(live.from ? [this.#page.originName(live.from)] : []),
         ];
         button.append(element('small', '', facts.join(' · ')));
         button.addEventListener('click', () => this.#watch(live.id));
@@ -332,20 +334,13 @@ export class SpaceView {
     video.classList.add('mine');
     video.srcObject = this.#media;
     const devices = element('div', 'devices');
-    for (const [key, kind] of [
-      ['mic', 'audio'],
-      ['cam', 'video'],
-    ] as const) {
-      const track = this.#media?.getTracks().find((m) => m.kind === kind);
-      if (!track) continue;
-      const button = element('button', '', this.#page.t(key));
+    for (const key of ['mic', 'cam'] as const) {
+      const button = element('button');
       button.type = 'button';
-      button.dataset.t = key;
-      button.setAttribute('aria-pressed', String(track.enabled));
-      button.addEventListener('click', () => {
-        track.enabled = !track.enabled;
-        button.setAttribute('aria-pressed', String(track.enabled));
-      });
+      button.dataset.tLabel = key;
+      button.title = this.#page.t(key);
+      button.setAttribute('aria-label', button.title);
+      deviceButton(button, key, () => this.#media);
       devices.append(button);
     }
     root.append(devices);
@@ -355,8 +350,9 @@ export class SpaceView {
     const root = element('div', 'screen');
     const video = element('video');
     video.autoplay = video.playsInline = true;
-    const place = member.place ? `, ${this.#page.placeName(member.place)}` : '';
-    const tag = element('span', 'tag', name + place);
+    const tag = element('span', 'tag');
+    tag.append(element('span', '', name));
+    if (member.from) tag.append(...this.#page.originLabel(member.from));
     tag.id = `name-${member.id}`;
     root.append(video, tag);
     $('tiles').append(root);
@@ -426,6 +422,7 @@ export class SpaceView {
 
   #say(text: string, who: 'me' | 'them' | 'system', from?: Member): void {
     const line = element('li', who);
+    if (who === 'me') line.dataset.who = this.#page.t('you');
     if (from) {
       const name = element('button', 'who', who === 'system' ? text : from.name);
       name.type = 'button';

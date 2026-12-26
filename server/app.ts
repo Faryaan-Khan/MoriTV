@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { Config } from './config.ts';
+import { loadCountries } from './country.ts';
 import { Hub } from './hub.ts';
 import { clientIp, safeEqual } from './identity.ts';
 import { LiveKitMedia } from './media.ts';
@@ -35,7 +36,7 @@ const SECURITY_HEADERS = {
     "form-action 'none'",
     "frame-ancestors 'none'",
   ].join('; '),
-  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self)',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
   'Strict-Transport-Security': 'max-age=31536000',
@@ -70,9 +71,11 @@ export interface App {
   close(): Promise<void>;
 }
 
-export function createApp(config: Config, webRoot: string): App {
+export async function createApp(config: Config, webRoot: string): Promise<App> {
+  const countryOf = await loadCountries();
   const moderation = new Moderation(config.dataDir, config.reportsToBan);
-  const hub = new Hub(config, moderation, config.livekit && new LiveKitMedia(config.livekit));
+  const media = config.livekit && new LiveKitMedia(config.livekit);
+  const hub = new Hub(config, moderation, media, countryOf);
 
   function admin(req: IncomingMessage, res: ServerResponse, url: URL): void {
     const given = req.headers.authorization?.replace(/^Bearer /, '') ?? '';
@@ -114,7 +117,12 @@ export function createApp(config: Config, webRoot: string): App {
     }
     if (path === '/healthz') return json(res, 200, { ok: true });
     if (path === '/api/stats') {
-      return json(res, 200, { online: hub.online, spaces: config.livekit !== null });
+      return json(res, 200, {
+        online: hub.online,
+        spaces: config.livekit !== null,
+        /** Of whoever is asking, so the page knows whether to ask for a region. */
+        country: countryOf(clientIp(req, config)),
+      });
     }
     void serveFile(webRoot, path, res);
   });

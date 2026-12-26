@@ -3,22 +3,36 @@
 export const LANGS = ['mfe', 'fr', 'en'] as const;
 export type Lang = (typeof LANGS)[number];
 
-/** The nine districts of Mauritius island, the outer islands, and the diaspora. */
-export const PLACES = [
-  'black-river',
-  'flacq',
-  'grand-port',
-  'moka',
-  'pamplemousses',
-  'plaines-wilhems',
-  'port-louis',
-  'riviere-du-rempart',
-  'savanne',
+/** Parts of the country, kept this broad on purpose. Nobody shares anything more exact. */
+export const REGIONS = [
+  'north',
+  'north-east',
+  'east',
+  'south-east',
+  'south',
+  'south-west',
+  'west',
+  'north-west',
+  'centre',
   'rodrigues',
   'agalega',
-  'diaspora',
 ] as const;
-export type Place = (typeof PLACES)[number];
+export type Region = (typeof REGIONS)[number];
+
+/** Where someone is, as far as the other person is told. */
+export interface Origin {
+  /** Two letters, from ISO 3166. */
+  country: string;
+  /** Only in Mauritius, and only if they share their location. */
+  region?: Region;
+}
+
+/**
+ * The size of the blurred still that stands in for someone's video until the call connects:
+ * so few dots that nobody can be recognised, whatever a modified browser puts in it.
+ */
+export const PREVIEW = { width: 20, height: 15 } as const;
+const PREVIEW_BASE64_LENGTH = (PREVIEW.width * PREVIEW.height * 3 * 4) / 3;
 
 export const INTERESTS = [
   'music',
@@ -57,7 +71,7 @@ export type SpaceKind = 'group' | 'live';
 export interface Member {
   id: string;
   name: string;
-  place?: Place;
+  from?: Origin;
 }
 
 export interface LiveSummary {
@@ -65,7 +79,7 @@ export interface LiveSummary {
   title: string;
   viewers: number;
   langs: Lang[];
-  place?: Place;
+  from?: Origin;
 }
 
 /** `elsewhere`: the same browser went into a space in another tab. */
@@ -78,8 +92,8 @@ export type Signal =
 export interface Profile {
   langs: Lang[];
   interests: Interest[];
-  /** Only sent, and only shown to the other person, when the user picks one. */
-  place?: Place;
+  /** Worked out in the browser, if the user lets it see where they are. */
+  region?: Region;
 }
 
 export type ClientMessage =
@@ -87,6 +101,7 @@ export type ClientMessage =
   | { t: 'next' }
   | { t: 'stop' }
   | { t: 'signal'; match: string; signal: Signal }
+  | { t: 'preview'; match: string; pixels: string }
   | { t: 'chat'; match: string; text: string }
   | { t: 'block'; match: string }
   | { t: 'report'; match: string; reason: ReportReason; details?: string }
@@ -113,7 +128,15 @@ export interface IceServer {
 export type ErrorCode = 'bad-message' | 'hello-first' | 'too-fast' | 'too-many-connections';
 
 export type ServerMessage =
-  | { t: 'welcome'; token: string; iceServers: IceServer[]; relayOnly: boolean; online: number }
+  | {
+      t: 'welcome';
+      token: string;
+      iceServers: IceServer[];
+      relayOnly: boolean;
+      online: number;
+      /** What other people are told about where you are. */
+      from?: Origin;
+    }
   | { t: 'online'; count: number }
   | { t: 'waiting' }
   | {
@@ -122,8 +145,10 @@ export type ServerMessage =
       /** The initiator creates the WebRTC offer. */
       initiator: boolean;
       interests: Interest[];
-      place?: Place;
+      from?: Origin;
     }
+  /** Red, green and blue of every dot, row by row, in base64. */
+  | { t: 'preview'; match: string; pixels: string }
   | { t: 'signal'; match: string; signal: Signal }
   | { t: 'chat'; match: string; text: string }
   | { t: 'ended'; match: string }
@@ -233,7 +258,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     const interests = subset(INTERESTS, v.profile.interests);
     if (!langs?.length || !interests) return null;
     const profile: Profile = { langs, interests };
-    if (isOneOf(PLACES, v.profile.place)) profile.place = v.profile.place;
+    if (isOneOf(REGIONS, v.profile.region)) profile.region = v.profile.region;
     return isString(v.token, 200)
       ? { t: 'hello', adult: true, profile, token: v.token }
       : { t: 'hello', adult: true, profile };
@@ -247,6 +272,12 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       const signal = parseSignal(v.signal);
       return signal && { t: 'signal', match, signal };
     }
+    case 'preview':
+      return isString(v.pixels, PREVIEW_BASE64_LENGTH) &&
+        v.pixels.length === PREVIEW_BASE64_LENGTH &&
+        /^[A-Za-z0-9+/]*$/.test(v.pixels)
+        ? { t: 'preview', match, pixels: v.pixels }
+        : null;
     case 'chat': {
       const line = text(v.text, MAX_CHAT_LENGTH);
       return line ? { t: 'chat', match, text: line } : null;

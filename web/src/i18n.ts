@@ -1,15 +1,9 @@
-import type { Interest, Lang, Place, ReportReason } from '../../shared/protocol.ts';
+import type { Interest, Lang, Region, ReportReason } from '../../shared/protocol.ts';
 
 const en = {
   online: 'online',
-  headline: 'Meet someone new. Have a little chat.',
-  intro:
-    'One tap, and you are face to face with somebody else from the island, or a Mauritian far from home. No account, no recording.',
   langs: 'I speak',
   interests: 'I like (optional)',
-  place: 'I live in (optional)',
-  placeHint: 'The other person will see this.',
-  noPlace: 'Do not say',
   birthday: 'Date of birth',
   birthdayHint: 'Stays on this device. We never send or store it.',
   agree: 'I will follow the rules, and I understand that people I meet are strangers.',
@@ -94,20 +88,25 @@ const en = {
   spaceElsewhere: 'You opened MoriTV in another tab, so this one stopped.',
   reportPerson: 'Report or block',
   reportLeft: 'Report someone you met here',
+  headline: 'Talk face to face with someone new in Mauritius',
+  intro:
+    'Press start and we put you on video with somebody on the island, or a Mauritian living abroad. You do not need an account, and we do not record you.',
+  regionHint:
+    'Your browser will ask for your location, so the other person can see which part of the island you are in, like “North” or “Centre”. They never see your address or your town. If you say no, they only see the Mauritian flag.',
+  locating: 'Finding your part of the island…',
+  abroadHint:
+    'You seem to be outside Mauritius. The other person will see the flag of the country you are in.',
+  stranger: 'Stranger',
+  paused: 'You stopped. Nobody can see or hear you.',
+  resume: 'Start',
 };
 
 export type Text = keyof typeof en;
 
 const fr: Record<Text, string> = {
   online: 'en ligne',
-  headline: 'Rencontrez quelqu’un. Causez un peu.',
-  intro:
-    'Un clic, et vous voilà face à face avec quelqu’un de l’île, ou un Mauricien loin du pays. Sans compte, sans enregistrement.',
   langs: 'Je parle',
   interests: 'J’aime (facultatif)',
-  place: 'J’habite à (facultatif)',
-  placeHint: 'L’autre personne le verra.',
-  noPlace: 'Ne pas dire',
   birthday: 'Date de naissance',
   birthdayHint: 'Reste sur cet appareil. Elle n’est ni envoyée ni conservée.',
   agree: 'Je respecterai les règles et je sais que les gens que je rencontre sont des inconnus.',
@@ -195,18 +194,23 @@ const fr: Record<Text, string> = {
   spaceElsewhere: 'Vous avez ouvert MoriTV dans un autre onglet, celui-ci s’est donc arrêté.',
   reportPerson: 'Signaler ou bloquer',
   reportLeft: 'Signaler quelqu’un que vous avez croisé',
+  headline: 'Parlez face à face avec quelqu’un de nouveau à Maurice',
+  intro:
+    'Appuyez sur le bouton et vous voilà en vidéo avec quelqu’un de l’île, ou un Mauricien qui vit à l’étranger. Vous n’avez pas besoin de compte et nous ne vous enregistrons pas.',
+  regionHint:
+    'Votre navigateur va demander votre position, pour montrer à l’autre personne dans quelle partie de l’île vous êtes, comme « Nord » ou « Centre ». Elle ne voit jamais votre adresse ni votre ville. Si vous refusez, elle voit seulement le drapeau mauricien.',
+  locating: 'Recherche de votre partie de l’île…',
+  abroadHint:
+    'Vous semblez être hors de Maurice. L’autre personne verra le drapeau du pays où vous êtes.',
+  stranger: 'Inconnu',
+  paused: 'Vous avez arrêté. Personne ne vous voit ni ne vous entend.',
+  resume: 'Démarrer',
 };
 
 const mfe: Record<Text, string> = {
   online: 'anlign',
-  headline: 'Zwenn enn nouvo dimounn. Koz enn ti koze.',
-  intro:
-    'Enn klik, ek to fas-a-fas avek enn lot dimounn dan Moris, ouswa enn Morisien ki lwin. Pa bizin kont, nanye pa anrezistre.',
   langs: 'Mo koz',
   interests: 'Mo kontan (si to anvi)',
-  place: 'Mo res (si to anvi)',
-  placeHint: 'Lot dimounn-la pou trouv sa.',
-  noPlace: 'Pa dir',
   birthday: 'Dat nesans',
   birthdayHint: 'Li res lor to laparey. Nou pa avoy li, nou pa gard li.',
   agree: 'Mo pou respekte bann reg, ek mo kone ki bann dimounn mo zwenn se bann inkoni.',
@@ -291,6 +295,16 @@ const mfe: Record<Text, string> = {
   spaceElsewhere: 'To finn ouver MoriTV dan enn lot tab, alor sa enn-la finn arete.',
   reportPerson: 'Raporte ouswa bloke',
   reportLeft: 'Raport kikenn ki to finn zwenn',
+  headline: 'Koz fas-a-fas avek enn nouvo dimounn dan Moris',
+  intro:
+    'Peze pou koumanse, ek nou met twa lor video avek enn dimounn dan Moris, ouswa enn Morisien ki res aletranze. To pa bizin kont, ek nou pa anrezistre twa.',
+  regionHint:
+    'To brawzer pou dimann to pozision, pou montre lot dimounn-la dan ki parti Moris to ete, kouma “Nor” ouswa “Sant”. Li zame trouv to ladres ouswa to landrwa. Si to dir non, li trouv zis drapo Moris.',
+  locating: 'Pe rod dan ki parti Moris to ete…',
+  abroadHint: 'Paret to pa dan Moris. Lot dimounn-la pou trouv drapo pei kot to ete.',
+  stranger: 'Inkoni',
+  paused: 'To finn arete. Personn pa trouv twa, personn pa tann twa.',
+  resume: 'Koumanse',
 };
 
 export const TEXT: Record<Lang, Record<Text, string>> = { mfe, fr, en };
@@ -336,28 +350,47 @@ export const INTEREST_NAMES: Record<Lang, Record<Interest, string>> = {
   },
 };
 
-const DIASPORA: Record<Lang, string> = {
-  mfe: 'Lwin depi Moris (diaspora)',
-  fr: 'Loin de Maurice (diaspora)',
-  en: 'Away from Mauritius (diaspora)',
+export const REGION_NAMES: Record<Lang, Record<Region, string>> = {
+  mfe: {
+    north: 'Nor',
+    'north-east': 'Nor-Es',
+    east: 'Les',
+    'south-east': 'Sid-Es',
+    south: 'Sid',
+    'south-west': 'Sid-Wes',
+    west: 'Lwes',
+    'north-west': 'Nor-Wes',
+    centre: 'Sant',
+    rodrigues: 'Rodrig',
+    agalega: 'Agalega',
+  },
+  fr: {
+    north: 'Nord',
+    'north-east': 'Nord-est',
+    east: 'Est',
+    'south-east': 'Sud-est',
+    south: 'Sud',
+    'south-west': 'Sud-ouest',
+    west: 'Ouest',
+    'north-west': 'Nord-ouest',
+    centre: 'Centre',
+    rodrigues: 'Rodrigues',
+    agalega: 'Agaléga',
+  },
+  en: {
+    north: 'North',
+    'north-east': 'North-east',
+    east: 'East',
+    'south-east': 'South-east',
+    south: 'South',
+    'south-west': 'South-west',
+    west: 'West',
+    'north-west': 'North-west',
+    centre: 'Centre',
+    rodrigues: 'Rodrigues',
+    agalega: 'Agaléga',
+  },
 };
-
-const PLACE_NAMES: Record<Exclude<Place, 'diaspora'>, string> = {
-  'black-river': 'Black River',
-  flacq: 'Flacq',
-  'grand-port': 'Grand Port',
-  moka: 'Moka',
-  pamplemousses: 'Pamplemousses',
-  'plaines-wilhems': 'Plaines Wilhems',
-  'port-louis': 'Port Louis',
-  'riviere-du-rempart': 'Rivière du Rempart',
-  savanne: 'Savanne',
-  rodrigues: 'Rodrigues',
-  agalega: 'Agaléga',
-};
-
-export const placeName = (lang: Lang, place: Place) =>
-  place === 'diaspora' ? DIASPORA[lang] : PLACE_NAMES[place];
 
 export const REASON_NAMES: Record<Lang, Record<ReportReason, string>> = {
   mfe: {
@@ -396,6 +429,8 @@ export const RULES: Record<Lang, string[]> = {
     'To brawzer get video lot dimounn-la ek flout li si ena nidite. Tou sa fer lor to laparey, ek li kapav fer erer.',
     'Pa anrezistre ni pran foto lezot dimounn san zot permision.',
     'Pa donn to nimero, to ladres ouswa larzan.',
+    'Lezot dimounn trouv drapo pei kot to konekte. Nou get to ladres IP lor nou prop server pou kone ki pei. Dan Moris, si to partaz to pozision, zot trouv osi dan ki parti lil to ete. To pozision exak res lor to laparey.',
+    'Letan enn koze enn-ek-enn pe konekte, enn zimaz bien flou depi to kamera (20 lor 15 pwin) pas par nou server pou al kot lot dimounn-la. Nou pa gard li.',
     'Dan koze enn-ek-enn, video ek son ankripte. MoriTV pa trouv zot ek pa gard zot. Si zot al direk ant zot de, lot dimounn-la kapav trouv to ladres IP. Si zot pas par enn rele, rele-la trouv li, me pa lot dimounn-la.',
     'Dan group ek live, video ek son pas par nou server video. Li pa gard nanye, ek personn pa trouv to ladres IP.',
     'Mesaz pas par nou server, me nou gard zot zis si ena enn rapor. Rapor efase apre 90 zour.',
@@ -406,6 +441,8 @@ export const RULES: Record<Lang, string[]> = {
     'Votre navigateur cherche la nudité dans la vidéo de l’autre personne et la floute. Tout se passe sur votre appareil, et il peut se tromper.',
     'N’enregistrez et ne photographiez personne sans son accord.',
     'Ne donnez ni numéro, ni adresse, ni argent.',
+    'Les autres voient le drapeau du pays d’où vous vous connectez. Nous le cherchons à partir de votre adresse IP, sur notre propre serveur. À Maurice, si vous partagez votre position, ils voient aussi dans quelle partie de l’île vous êtes. Votre position exacte reste sur votre appareil.',
+    'Pendant qu’un tête-à-tête se connecte, une image très floue de votre caméra (20 points sur 15) passe par notre serveur jusqu’à l’autre personne. Nous ne la gardons pas.',
     'En tête-à-tête, la vidéo et le son sont chiffrés. MoriTV ne les voit pas et ne les garde pas. S’ils vont directement d’une personne à l’autre, l’autre personne peut connaître votre adresse IP. S’ils passent par un relais, le relais la voit, mais pas l’autre personne.',
     'Dans les groupes et les directs, la vidéo et le son passent par notre serveur vidéo, qui n’en garde rien. Personne ne voit votre adresse IP.',
     'Les messages passent par notre serveur et ne sont conservés que s’il y a un signalement. Les signalements sont effacés après 90 jours.',
@@ -416,6 +453,8 @@ export const RULES: Record<Lang, string[]> = {
     'Your browser checks the other person’s video for nudity and blurs it. That happens on your device, and it can be wrong.',
     'Do not record or photograph anyone without their permission.',
     'Do not share your number, address or money.',
+    'Other people see the flag of the country you connect from. We work it out from your IP address, on our own server. In Mauritius, if you share your location, they also see which part of the island you are in. Your exact position stays on your device.',
+    'While a one-to-one call connects, a very blurred still from your camera (20 by 15 dots) goes through our server to the other person. We do not keep it.',
     'In one-to-one chat, video and sound are encrypted. MoriTV does not see or keep them. If they go straight between the two of you, the other person may be able to learn your IP address. If they go through a relay, the relay sees it, but the other person does not.',
     'In groups and broadcasts, video and sound pass through our video server, which keeps nothing. Nobody there can see your IP address.',
     'Messages pass through our server and are kept only if there is a report. Reports are deleted after 90 days.',
