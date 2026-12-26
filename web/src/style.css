@@ -684,6 +684,19 @@ dd {
   margin: 0 0 0.75rem;
   color: var(--muted);
 }
+.age-view {
+  aspect-ratio: 4 / 3;
+}
+.age-view video {
+  transform: scaleX(-1);
+}
+#age-status {
+  font-weight: 500;
+  margin-bottom: 0;
+}
+#age-status:empty {
+  display: none;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;

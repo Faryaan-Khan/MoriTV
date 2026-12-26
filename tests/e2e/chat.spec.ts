@@ -190,6 +190,60 @@ test('people under 18 are turned away and cannot retry with another date', async
   await page.context().close();
 });
 
+test('a birthday nobody could type is taken for a slip, not remembered', async ({ browser }) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const page = await visitor(browser, today);
+  await expect(page.getByText('You are 0 years old.')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('too recent');
+  await expect(page.getByRole('button', { name: 'I am 18 or over' })).toBeHidden();
+  await page.locator('#birthday').fill('1995-03-12');
+  await page.getByRole('button', { name: 'Start video chat' }).click();
+  await expect(page.locator('#room')).toBeVisible();
+  await page.context().close();
+});
+
+for (const [looks, passes] of [
+  [40, true],
+  [20, false],
+] as const) {
+  test(`someone blocked who looks ${looks} ${passes ? 'can' : 'cannot'} undo it`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext();
+    // The real guess needs a real face, so only the model is replaced here.
+    await context.route(/face-age-.*\.js/, (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: `export const loadFaceAge = async () => async () => ${looks};`,
+      }),
+    );
+    const page = await visitor(context, `${new Date().getFullYear() - 15}-01-01`);
+    await page.getByRole('button', { name: 'I am 18 or over' }).click();
+    await page.getByRole('button', { name: 'Check my face' }).click();
+    if (passes) await expect(page.getByText('Enter your date of birth again')).toBeVisible();
+    else await expect(page.getByText('The check could not tell')).toBeVisible();
+    if (!passes) {
+      await page.getByRole('button', { name: 'Close' }).click();
+      await page.getByRole('button', { name: 'I am 18 or over' }).click();
+      await expect(page.getByRole('button', { name: 'Check my face' })).toBeHidden();
+      await page.getByRole('button', { name: 'Close' }).click();
+    }
+    await page.locator('#birthday').fill('1995-03-12');
+    await page.getByRole('button', { name: 'Start video chat' }).click();
+    if (passes) await expect(page.locator('#room')).toBeVisible();
+    else await expect(page.getByRole('alert')).toContainText('18 or over');
+    await context.close();
+  });
+}
+
+test('the face check wants a face', async ({ browser }) => {
+  const page = await visitor(browser, `${new Date().getFullYear() - 15}-01-01`);
+  await page.getByRole('button', { name: 'I am 18 or over' }).click();
+  await page.getByRole('button', { name: 'Check my face' }).click();
+  await expect(page.getByText('We cannot see one clear face')).toBeVisible({ timeout: 20_000 });
+  await page.context().close();
+});
+
 // Last: the ban also covers this machine's address for an hour.
 test('a report reaches the person it is about, even after a lost connection', async ({
   browser,
