@@ -13,14 +13,14 @@ import {
 } from '../../shared/protocol.ts';
 import { createAgeGate } from './age-gate.ts';
 import { createBackdrop, takePreview } from './backdrop.ts';
-import { openCamera, ownCamera } from './camera.ts';
-import { deviceButton } from './devices.ts';
+import { openCamera, ownCamera, useChosenSound } from './camera.ts';
 import { INTEREST_NAMES, LANG_NAMES, REASON_NAMES, RULES, TEXT, type Text } from './i18n.ts';
 import { accuseOnce, type Accusation, type Target } from './link.ts';
 import { openFrom, pulse } from './motion.ts';
 import { originLabel, originName } from './origin.ts';
 import { findRegion, notForever } from './region.ts';
 import { Session, canReport, type Matched, type PastMatch, untilTooLate } from './session.ts';
+import { createSetup } from './setup.ts';
 import { SpaceView, type SpaceMode } from './space-view.ts';
 import { createVeil, prepareVideoCheck } from './veil.ts';
 
@@ -70,20 +70,17 @@ const veil = createVeil(remote, reveal, (label) => {
 });
 
 const backdrop = createBackdrop($('seeker'), $<HTMLCanvasElement>('backdrop'));
-const showDevices = [
-  deviceButton($<HTMLButtonElement>('mic'), 'mic', () => media),
-  deviceButton($<HTMLButtonElement>('cam'), 'cam', () => media),
-  ownCamera({
-    video: local,
-    media: () => media,
-    t,
-    switched(track) {
-      listenForLoss(track);
-      session?.replaceVideo(track);
-    },
-    lost: () => leave(t('noCamera')),
-  }),
-];
+const showCamera = ownCamera({
+  video: local,
+  media: () => media,
+  t,
+  switched(track) {
+    listenForLoss(track);
+    session?.replaceVideo(track);
+  },
+  lost: () => leave(t('noCamera')),
+});
+const setup = createSetup(t);
 
 const ageGate = createAgeGate(t);
 
@@ -92,6 +89,7 @@ const spaces = new SpaceView({
   originName: (from) => originName(lang, from),
   originLabel: (from) => originLabel(lang, from),
   openReport: (target, button) => openReport(button, target, null),
+  allowDevices: (button) => setup.ready(button),
   online: (count) => events.online(count),
   bannedText: (until) => bannedText(until),
   exit(message) {
@@ -229,6 +227,8 @@ async function start() {
   const button = $<HTMLButtonElement>('start');
   const chosen = mode();
   button.disabled = true;
+  // Watching a broadcast needs no camera. Going live asks for it then.
+  if (chosen !== 'live' && !(await setup.ready(button))) return void (button.disabled = false);
   $('lobby-note').textContent = '';
   // Both questions at once, so nobody waits for one and then the other.
   if (chosen !== 'live') showStart('openingCamera');
@@ -263,7 +263,8 @@ async function start() {
   }
   media.getTracks().forEach(listenForLoss);
   local.srcObject = media;
-  for (const show of showDevices) show();
+  showCamera();
+  useChosenSound(remote);
   log.replaceChildren();
   lobby.hidden = true;
   room.hidden = false;
@@ -463,6 +464,7 @@ joinForm.addEventListener('submit', (e) => {
   e.preventDefault();
   void start();
 });
+$('devices').addEventListener('click', () => setup.open($('devices')));
 $('stop').addEventListener('click', pause);
 $('leave').addEventListener('click', () => leave());
 remote.addEventListener('loadeddata', () => backdrop.clear());

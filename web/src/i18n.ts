@@ -23,6 +23,22 @@ const en = {
   mic: 'Mic',
   cam: 'Camera',
   switchCamera: 'Switch camera',
+  setupTitle: 'Camera, mic and sound',
+  askDevices: 'MoriTV needs your camera and microphone, so that people can see and hear you.',
+  allowDevices: 'Allow camera and microphone',
+  keepAllowed:
+    'When the browser asks, choose to allow it on every visit, not only this time. Then it does not ask again.',
+  keepFirefox:
+    'When Firefox asks, tick the box to remember your answer. Then it does not ask again.',
+  keepSafari:
+    'Safari asks on each visit. To stop that, allow the camera and microphone for this website in the settings of Safari.',
+  devicesBlocked:
+    'MoriTV cannot use your camera and microphone yet. If your browser no longer asks, press the icon beside the address and allow both.',
+  deviceFailed:
+    'That camera or microphone did not open. Check that it is connected and that no other app is using it.',
+  speaker: 'Sound',
+  testSound: 'Test sound',
+  continue: 'Continue',
   blackCamera: 'Your camera shows only black. Uncover it, or close other apps that are using it.',
   blackCameraSwitch:
     'This camera shows only black. Uncover it, or change camera with the button below.',
@@ -136,6 +152,23 @@ const fr: Record<Text, string> = {
   mic: 'Micro',
   cam: 'Caméra',
   switchCamera: 'Changer de caméra',
+  setupTitle: 'Caméra, micro et son',
+  askDevices:
+    'MoriTV a besoin de votre caméra et de votre micro, pour que les autres puissent vous voir et vous entendre.',
+  allowDevices: 'Autoriser la caméra et le micro',
+  keepAllowed:
+    'Quand le navigateur demande, choisissez d’autoriser à chaque visite, et pas seulement cette fois. Il ne demandera plus.',
+  keepFirefox:
+    'Quand Firefox demande, cochez la case pour retenir votre réponse. Il ne demandera plus.',
+  keepSafari:
+    'Safari demande à chaque visite. Pour éviter cela, autorisez la caméra et le micro pour ce site dans les réglages de Safari.',
+  devicesBlocked:
+    'MoriTV ne peut pas encore utiliser votre caméra et votre micro. Si le navigateur ne demande plus, touchez l’icône à côté de l’adresse et autorisez les deux.',
+  deviceFailed:
+    'Cette caméra ou ce micro ne s’ouvre pas. Vérifiez qu’il est branché et qu’aucune autre application ne l’utilise.',
+  speaker: 'Son',
+  testSound: 'Tester le son',
+  continue: 'Continuer',
   blackCamera:
     'Votre caméra ne montre que du noir. Découvrez-la, ou fermez les autres applications qui l’utilisent.',
   blackCameraSwitch:
@@ -249,6 +282,22 @@ const mfe: Record<Text, string> = {
   mic: 'Mikro',
   cam: 'Kamera',
   switchCamera: 'Sanz kamera',
+  setupTitle: 'Kamera, mikro ek son',
+  askDevices: 'MoriTV bizin to kamera ek to mikro, pou ki dimounn kapav trouv twa ek tann twa.',
+  allowDevices: 'Permet kamera ek mikro',
+  keepAllowed:
+    'Kan brawzer la demande, swazir pou permet sak vizit, pa zis sa fwa la. Apre li pa pou demann ankor.',
+  keepFirefox:
+    'Kan Firefox demande, tik bwat la pou li rapel to repons. Apre li pa pou demann ankor.',
+  keepSafari:
+    'Safari demande sak vizit. Pou aret sa, permet kamera ek mikro pou sa sit la dan reglaz Safari.',
+  devicesBlocked:
+    'MoriTV pa ankor kapav servi to kamera ek to mikro. Si to brawzer nepli demande, peze lor ikonn akote ladres la ek permet toulede.',
+  deviceFailed:
+    'Sa kamera ouswa mikro la pa finn ouver. Get si li konekte ek si okenn lot aplikasion pa pe servi li.',
+  speaker: 'Son',
+  testSound: 'Teste son',
+  continue: 'Kontinie',
   blackCamera:
     'To kamera pe montre zis nwar. Get si ena kitsoz lor la, ouswa ferm lezot aplikasion ki pe servi li.',
   blackCameraSwitch:

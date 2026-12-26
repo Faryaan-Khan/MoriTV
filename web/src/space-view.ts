@@ -1,5 +1,5 @@
 import type { LiveSummary, Member, Origin, Profile, SpaceEnd } from '../../shared/protocol.ts';
-import { openCamera, ownCamera } from './camera.ts';
+import { openCamera, ownCamera, useChosenSound } from './camera.ts';
 import { deviceButton } from './devices.ts';
 import { LANG_NAMES, type Text } from './i18n.ts';
 import { REPORTABLE_FOR_MS, type Accusation, type Target } from './link.ts';
@@ -17,6 +17,8 @@ export interface Page {
   originLabel(from: Origin): Node[];
   /** Opens the report form. The page passes what comes of it to `accuse`. */
   openReport(target: Target, button: Element): void;
+  /** Asks for the camera and microphone on the page, if the browser does not allow them yet. */
+  allowDevices(button: Element): Promise<boolean>;
   online(count: number): void;
   bannedText(until: number): string;
   /** Back to the front page, with an optional reason. */
@@ -196,6 +198,7 @@ export class SpaceView {
     const title = $<HTMLInputElement>('live-title').value.trim();
     if (!title) return;
     const session = this.#session;
+    if (!(await this.#page.allowDevices($('live-title')))) return;
     const media = await openCamera(LIVE_CAMERA);
     if (!media) return void ($('lives-error').textContent = this.#page.t('noCamera'));
     if (!session || session !== this.#session) {
@@ -369,6 +372,7 @@ export class SpaceView {
     const root = element('div', 'screen');
     const video = element('video');
     video.autoplay = video.playsInline = true;
+    useChosenSound(video);
     const tag = element('span', 'tag');
     tag.append(element('span', '', name));
     if (member.from) tag.append(...this.#page.originLabel(member.from));
