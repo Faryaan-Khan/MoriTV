@@ -88,6 +88,13 @@ export class Session {
     return canReport(this.#previous) ? this.#previous : null;
   }
 
+  /** The camera in the stream has changed, so send the new one to whoever is here. */
+  replaceVideo(track: MediaStreamTrack): void {
+    const pc = this.#pc;
+    const sender = pc?.getSenders().find((s) => s.track?.kind === 'video');
+    void sender?.replaceTrack(track).catch(() => pc === this.#pc && this.#fail());
+  }
+
   next(): void {
     this.#paused = false;
     this.#endMatch();

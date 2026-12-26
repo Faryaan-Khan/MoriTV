@@ -1,10 +1,17 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { ROOMS_PORT } from '../../playwright.config.ts';
+import { brightness, withThreeCameras } from './cameras.ts';
 
 test.use({ baseURL: `http://localhost:${ROOMS_PORT}` });
 
-async function visitor(browser: Browser, mode: string, button: string): Promise<Page> {
+async function visitor(
+  browser: Browser,
+  mode: string,
+  button: string,
+  prepare?: (page: Page) => Promise<void>,
+): Promise<Page> {
   const page = await browser.newPage();
+  await prepare?.(page);
   await page.goto('/');
   await page.locator('#ui-lang').selectOption('en');
   await page.getByRole('radio', { name: mode }).check();
@@ -14,7 +21,8 @@ async function visitor(browser: Browser, mode: string, button: string): Promise<
   return page;
 }
 const inGroup = (browser: Browser) => visitor(browser, 'Join a group', 'Join a group');
-const atLives = (browser: Browser) => visitor(browser, 'Watch or go live', 'See who is live');
+const atLives = (browser: Browser, prepare?: (page: Page) => Promise<void>) =>
+  visitor(browser, 'Watch or go live', 'See who is live', prepare);
 
 /** Other people's videos that are really playing, not blurred, and not muted. */
 const playing = (page: Page) =>
@@ -73,7 +81,7 @@ test('one person goes live, others watch, chat, and can be removed', async ({ br
   const viewer = await atLives(browser);
   await expect(viewer.locator('#lives-status')).toContainText('Nobody is live');
 
-  const host = await atLives(browser);
+  const host = await atLives(browser, withThreeCameras);
   await host.getByLabel('What is it about?').fill('Sega at sunset');
   await host.getByRole('button', { name: 'Go live' }).click();
   await expect(host.locator('#space-title')).toContainText('Sega at sunset');
@@ -82,6 +90,15 @@ test('one person goes live, others watch, chat, and can be removed', async ({ br
   await plays(viewer, 1);
   await expect(viewer.locator('.mine')).toHaveCount(0);
   await expect(host.locator('#space-title')).toContainText('1 watching');
+
+  // The host changes to a camera that shows nothing, and back.
+  const light = () => brightness(viewer.locator('#tiles video'));
+  expect(await light()).toBeGreaterThan(60);
+  await host.getByRole('button', { name: 'Switch camera' }).click();
+  await expect(host.locator('#tiles')).toContainText('This camera shows only black');
+  await expect.poll(light, { timeout: 15_000 }).toBeLessThan(40);
+  await host.getByRole('button', { name: 'Switch camera' }).click();
+  await expect.poll(light, { timeout: 15_000 }).toBeGreaterThan(60);
 
   await viewer.getByRole('textbox', { name: 'Write a message' }).fill('Zoli!');
   await viewer.getByRole('button', { name: 'Send' }).click();

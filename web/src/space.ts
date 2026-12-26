@@ -1,4 +1,4 @@
-import type { Room, VideoQuality } from 'livekit-client';
+import type { LocalVideoTrack, Room, VideoQuality } from 'livekit-client';
 import type {
   LiveSummary,
   Member,
@@ -55,6 +55,16 @@ export class SpaceSession {
         events.offline();
       },
     });
+  }
+
+  /** The camera in the stream has changed, so send the new one. */
+  replaceVideo(track: MediaStreamTrack): void {
+    for (const { track: sent } of this.#room?.localParticipant.videoTrackPublications.values() ??
+      []) {
+      if (sent && sent.mediaStreamTrack !== track) {
+        void (sent as LocalVideoTrack).replaceTrack(track, true).catch(() => this.#lost());
+      }
+    }
   }
 
   /** Joins a group room, or moves on to another one. */
@@ -184,6 +194,9 @@ export class SpaceSession {
       });
       if (room !== this.#room) return;
     }
+    // The camera may have been changed while we were publishing.
+    const camera = this.#media?.getVideoTracks()[0];
+    if (camera) this.replaceVideo(camera);
   }
 
   /** Has LiveKit send our video only to people our server says are in the room with us. */
