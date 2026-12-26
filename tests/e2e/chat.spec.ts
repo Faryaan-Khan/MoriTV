@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { brightness, withThreeCameras } from './cameras.ts';
+import { brightness, staysDark, withThreeCameras } from './cameras.ts';
 
 async function visitor(from: Browser | BrowserContext, birthday = '1995-03-12'): Promise<Page> {
   const page = await from.newPage();
@@ -171,7 +171,14 @@ test('the actual camera is used, not one made by an app, and can be switched dur
   await expect(page.locator('.me')).toContainText('This camera shows only black');
   await expect.poll(light).toBeLessThan(40);
 
+  // A camera that is off stays off when it is switched.
+  const onOff = page.getByRole('button', { name: 'Camera', exact: true });
+  await onOff.click();
   await page.getByRole('button', { name: 'Switch camera' }).click();
+  await expect.poll(camera).toContain('HP');
+  await staysDark(other.locator('#remote'));
+  await expect(onOff).toHaveAttribute('aria-pressed', 'false');
+  await onOff.click();
   await expect(page.locator('.me')).not.toContainText('only black');
   await expect.poll(light).toBeGreaterThan(60);
   for (const p of [page, other]) await p.context().close();

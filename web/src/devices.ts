@@ -11,12 +11,13 @@ const DEVICES = {
 
 /**
  * Makes `button` turn the microphone or camera on and off. The page gives it its name, from
- * data-t-label. Returns a function to call when the devices may have changed.
+ * data-t-label. `changed` hears about each press. Returns a function to call when the devices may have changed.
  */
 export function deviceButton(
   button: HTMLButtonElement,
   device: keyof typeof DEVICES,
   media: () => MediaStream | null,
+  changed?: (track: MediaStreamTrack) => void,
 ): () => void {
   const { kind, on, off } = DEVICES[device];
   const track = () =>
@@ -32,6 +33,7 @@ export function deviceButton(
     if (current) current.enabled = !current.enabled;
     show();
     pulse(button);
+    if (current) changed?.(current);
   });
   // Both icons are always there, so that one can fade into the other.
   button.innerHTML = on + off;

@@ -119,6 +119,12 @@ export class SpaceView {
       joined: (info) => this.#joined(info),
       members: (members, viewers) => this.#setMembers(members, viewers),
       video: (id, stream) => this.#setVideo(id, stream),
+      changingCamera(busy) {
+        const buttons = '#tiles :is([data-t-label="cam"], .switch-camera)';
+        for (const button of document.querySelectorAll<HTMLButtonElement>(buttons)) {
+          button.disabled = busy;
+        }
+      },
       chat: (from, text) => {
         this.#met.set(from.id, from.name);
         this.#say(text, 'them', from);
@@ -340,7 +346,13 @@ export class SpaceView {
       button.dataset.tLabel = key;
       button.title = this.#page.t(key);
       button.setAttribute('aria-label', button.title);
-      deviceButton(button, key, () => this.#media);
+      deviceButton(
+        button,
+        key,
+        () => this.#media,
+        // It may have been switched while it was off.
+        (track) => track.kind === 'video' && void this.#session?.replaceVideo(track),
+      );
       devices.append(button);
     }
     root.append(devices);
@@ -348,7 +360,7 @@ export class SpaceView {
       video,
       media: () => this.#media,
       t: this.#page.t,
-      switched: (track) => this.#session?.replaceVideo(track),
+      switched: (track) => void this.#session?.replaceVideo(track),
       lost: () => this.stop(this.#page.t('noCamera')),
     })();
   }

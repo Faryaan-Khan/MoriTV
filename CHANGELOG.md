@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- In groups, a microphone or camera that was off came back on in the next group, while its button still said off
 - Your own video was black if the browser offered another app's virtual camera first. MoriTV now always takes an actual camera if there is one
 
 ## [0.5.1] - 2026-12-26

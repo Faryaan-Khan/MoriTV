@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Three cameras: one made by an app, the built-in one, and a covered one. Only the second sees. */
 export async function withThreeCameras(page: Page) {
@@ -44,3 +44,12 @@ export const brightness = (video: Locator) =>
     ctx.drawImage(v, 0, 0, 8, 8);
     return Math.max(...ctx.getImageData(0, 0, 8, 8).data.filter((_, i) => i % 4 < 3));
   });
+
+/** Watches for a while, because a camera that wrongly comes on takes a moment to arrive. */
+export async function staysDark(video: Locator) {
+  await expect.poll(() => brightness(video)).toBeLessThan(40);
+  for (let i = 0; i < 20; i++) {
+    await video.page().waitForTimeout(100);
+    expect(await brightness(video)).toBeLessThan(40);
+  }
+}
