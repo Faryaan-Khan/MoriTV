@@ -3,7 +3,10 @@
 export const LANGS = ['mfe', 'fr', 'en'] as const;
 export type Lang = (typeof LANGS)[number];
 
-/** Parts of the country, kept this broad on purpose. Nobody shares anything more exact. */
+/**
+ * Parts of the country, kept this broad on purpose. Nobody shares anything more exact.
+ * Agaléga is left out: a few hundred people live there, so naming it would say too much.
+ */
 export const REGIONS = [
   'north',
   'north-east',
@@ -15,7 +18,6 @@ export const REGIONS = [
   'north-west',
   'centre',
   'rodrigues',
-  'agalega',
 ] as const;
 export type Region = (typeof REGIONS)[number];
 
@@ -29,7 +31,7 @@ export interface Origin {
 
 /**
  * The size of the blurred still that stands in for someone's video until the call connects:
- * so few dots that nobody can be recognised, whatever a modified browser puts in it.
+ * so few dots that people are hard to recognise, whatever a modified browser puts in it.
  */
 export const PREVIEW = { width: 20, height: 15 } as const;
 const PREVIEW_BASE64_LENGTH = (PREVIEW.width * PREVIEW.height * 3 * 4) / 3;

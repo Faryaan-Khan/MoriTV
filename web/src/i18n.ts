@@ -362,7 +362,6 @@ export const REGION_NAMES: Record<Lang, Record<Region, string>> = {
     'north-west': 'Nor-Wes',
     centre: 'Sant',
     rodrigues: 'Rodrig',
-    agalega: 'Agalega',
   },
   fr: {
     north: 'Nord',
@@ -375,7 +374,6 @@ export const REGION_NAMES: Record<Lang, Record<Region, string>> = {
     'north-west': 'Nord-ouest',
     centre: 'Centre',
     rodrigues: 'Rodrigues',
-    agalega: 'Agaléga',
   },
   en: {
     north: 'North',
@@ -388,7 +386,6 @@ export const REGION_NAMES: Record<Lang, Record<Region, string>> = {
     'north-west': 'North-west',
     centre: 'Centre',
     rodrigues: 'Rodrigues',
-    agalega: 'Agaléga',
   },
 };
 
