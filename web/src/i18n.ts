@@ -14,6 +14,10 @@ const en = {
   pickLang: 'Pick at least one language you speak.',
   badDate: 'Enter your date of birth.',
   tooYoung: 'MoriTV is only for people aged 18 or over.',
+  yearsOld: 'You are {n} years old.',
+  tooRecent: 'That date is too recent to be your date of birth. Check the year.',
+  blocked:
+    'This browser remembers a date of birth under 18, and MoriTV is only for people aged 18 or over.',
   noCamera: 'MoriTV needs your camera and microphone. Allow them in your browser, then try again.',
   you: 'You',
   mic: 'Mic',
@@ -118,6 +122,10 @@ const fr: Record<Text, string> = {
   pickLang: 'Choisissez au moins une langue que vous parlez.',
   badDate: 'Entrez votre date de naissance.',
   tooYoung: 'MoriTV est réservé aux personnes de 18 ans et plus.',
+  yearsOld: 'Vous avez {n} ans.',
+  tooRecent: 'Cette date est trop récente pour être votre date de naissance. Vérifiez l’année.',
+  blocked:
+    'Ce navigateur a retenu une date de naissance de moins de 18 ans, et MoriTV est réservé aux personnes de 18 ans et plus.',
   noCamera:
     'MoriTV a besoin de votre caméra et de votre micro. Autorisez-les dans le navigateur, puis réessayez.',
   you: 'Vous',
@@ -223,6 +231,10 @@ const mfe: Record<Text, string> = {
   pickLang: 'Swazir omwin enn langaz ki to koze.',
   badDate: 'Met to dat nesans.',
   tooYoung: 'MoriTV zis pou dimounn ki ena 18 an ouswa plis.',
+  yearsOld: 'To ena {n} an.',
+  tooRecent: 'Sa dat-la tro resan pou to dat nesans. Verifie lane.',
+  blocked:
+    'Sa brawzer-la rapel enn dat nesans anba 18 an, ek MoriTV zis pou dimounn ki ena 18 an ouswa plis.',
   noCamera: 'MoriTV bizin to kamera ek to mikro. Permet zot dan to brawzer, apre reseye.',
   you: 'Twa',
   mic: 'Mikro',

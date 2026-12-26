@@ -11,7 +11,7 @@ import {
   type Region,
   type ReportReason,
 } from '../../shared/protocol.ts';
-import { adultOn } from './age.ts';
+import { createAgeGate } from './age-gate.ts';
 import { createBackdrop, takePreview } from './backdrop.ts';
 import { deviceButton } from './devices.ts';
 import { INTEREST_NAMES, LANG_NAMES, REASON_NAMES, RULES, TEXT, type Text } from './i18n.ts';
@@ -29,7 +29,6 @@ const lobby = $('lobby');
 const room = $('room');
 const joinForm = $<HTMLFormElement>('join');
 const joinError = $('join-error');
-const birthday = $<HTMLInputElement>('birthday');
 const uiLang = $<HTMLSelectElement>('ui-lang');
 const local = $<HTMLVideoElement>('local');
 const remote = $<HTMLVideoElement>('remote');
@@ -43,7 +42,6 @@ const reportButton = $<HTMLButtonElement>('report');
 const reportLast = $<HTMLButtonElement>('report-last');
 const reportDialog = $<HTMLDialogElement>('report-dialog');
 
-const UNDERAGE_KEY = 'moritv.adultOn';
 const LANG_KEY = 'moritv.lang';
 const PROFILE_KEY = 'moritv.profile';
 const REMATCH_DELAY_MS = 1_500;
@@ -75,6 +73,8 @@ const showDevices = [
   deviceButton($<HTMLButtonElement>('mic'), 'mic', () => media),
   deviceButton($<HTMLButtonElement>('cam'), 'cam', () => media),
 ];
+
+const ageGate = createAgeGate(t);
 
 const spaces = new SpaceView({
   t,
@@ -127,6 +127,7 @@ function setLang(next: Lang) {
   chatText.setAttribute('aria-label', t('write'));
   statusLine.textContent = t(statusText);
   spaces.translate();
+  ageGate.translate();
   showMode();
 
   chips($('langs'), LANG_NAMES, LANGS);
@@ -175,17 +176,6 @@ function restore() {
   showLiked();
 }
 
-/** Null when this person may not come in. Someone who fails cannot just try another date. */
-function checkAge(): Text | null {
-  const stored = Number(localStorage.getItem(UNDERAGE_KEY) ?? 0);
-  if (stored > Date.now()) return 'tooYoung';
-  const adult = adultOn(birthday.value);
-  if (!adult || adult.getFullYear() > new Date().getFullYear() + 18) return 'badDate';
-  if (adult.getTime() <= Date.now()) return null;
-  localStorage.setItem(UNDERAGE_KEY, String(adult.getTime()));
-  return 'tooYoung';
-}
-
 /** The camera and microphone, or null if the person or the device says no. */
 async function openCamera(video: MediaTrackConstraints): Promise<MediaStream | null> {
   try {
@@ -231,7 +221,7 @@ async function addRegion(profile: Profile, finding: Promise<Region | null> | nul
 
 async function start() {
   joinError.textContent = '';
-  const ageProblem = checkAge();
+  const ageProblem = ageGate.check();
   if (ageProblem) return void (joinError.textContent = t(ageProblem));
 
   const profile = readProfile();
@@ -568,7 +558,6 @@ async function accuseFromLobby(message: Accusation) {
 
 restore();
 veil.reset();
-birthday.max = new Date().toISOString().slice(0, 10);
 void fetch('/api/stats')
   .then((r) => r.json())
   .then((s: { online: number; spaces: boolean; country: string | null }) => {

@@ -190,6 +190,17 @@ test('people under 18 are turned away and cannot retry with another date', async
   await page.context().close();
 });
 
+test('a birthday nobody could type is taken for a slip, not remembered', async ({ browser }) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const page = await visitor(browser, today);
+  await expect(page.getByText('You are 0 years old.')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('too recent');
+  await page.locator('#birthday').fill('1995-03-12');
+  await page.getByRole('button', { name: 'Start video chat' }).click();
+  await expect(page.locator('#room')).toBeVisible();
+  await page.context().close();
+});
+
 // Last: the ban also covers this machine's address for an hour.
 test('a report reaches the person it is about, even after a lost connection', async ({
   browser,

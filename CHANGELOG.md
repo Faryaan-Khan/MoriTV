@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- Your age shows under the date of birth, so a wrong year is easy to spot
+
+### Fixed
+
+- Picking a day in the last few years, such as today, no longer blocks you. MoriTV asks you to check the year
+- Someone blocked earlier is told that the browser remembers a date, instead of seeing the correct date refused without a reason
+
 ## [0.5.0] - 2026-12-26
 
 ### Changed

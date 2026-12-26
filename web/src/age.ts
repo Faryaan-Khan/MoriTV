@@ -1,11 +1,33 @@
 const ADULT_AGE = 18;
+/** Nobody this young types a date, so it is a slip and not an answer. */
+const YOUNGEST = 5;
 
-/** The date someone born on `birthday` (YYYY-MM-DD) turns 18, or null if it is not a date. */
-export function adultOn(birthday: string): Date | null {
+function parse(birthday: string): [y: number, m: number, d: number] | null {
   const [y, m, d] = birthday.split('-').map(Number);
   if (!y || !m || !d || y < 1900) return null;
   const born = new Date(y, m - 1, d);
-  if (born.getMonth() !== m - 1 || born.getDate() !== d) return null;
+  return born.getMonth() === m - 1 && born.getDate() === d ? [y, m, d] : null;
+}
+
+/** The date someone born on `birthday` (YYYY-MM-DD) turns 18, or null if it is not a date. */
+export function adultOn(birthday: string): Date | null {
+  const born = parse(birthday);
   // Someone born on 29 February turns 18 on 1 March in a year without one.
-  return new Date(y + ADULT_AGE, m - 1, d);
+  return born && new Date(born[0] + ADULT_AGE, born[1] - 1, born[2]);
+}
+
+/** How old someone born on `birthday` is, or null if it is not a date or still to come. */
+export function ageOn(birthday: string, now: Date): number | null {
+  const born = parse(birthday);
+  if (!born) return null;
+  const [y, m, d] = born;
+  const age = now.getFullYear() - y;
+  const years = now < new Date(now.getFullYear(), m - 1, d) ? age - 1 : age;
+  return years < 0 ? null : years;
+}
+
+/** Whether turning 18 on `adult` means a birthday too recent to be anything but a slip. */
+export function isSlip(adult: Date, now: Date): boolean {
+  const years = ADULT_AGE - YOUNGEST;
+  return adult > new Date(now.getFullYear() + years, now.getMonth(), now.getDate());
 }
